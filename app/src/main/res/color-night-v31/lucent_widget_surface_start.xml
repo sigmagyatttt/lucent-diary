@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ Тёмная тема: дымчатое тёмное стекло с оттенком обоев (Nothing OS 5 Lucent) -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.74" android:color="@android:color/system_neutral2_900" />
+</selector>

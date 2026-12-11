@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Классическое тёмное дымчатое стекло Lucent Dark (не зависит от системной темы) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_corner_radius" />
+            <gradient
+                android:angle="315"
+                android:centerColor="#0DFFFFFF"
+                android:endColor="#1AFFFFFF"
+                android:startColor="#2EFFFFFF"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item
+        android:bottom="0.8dp"
+        android:left="0.8dp"
+        android:right="0.8dp"
+        android:top="0.8dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/widget_inner_corner_radius" />
+            <gradient
+                android:angle="270"
+                android:endColor="#A6100F0E"
+                android:startColor="#BA181615"
+                android:type="linear" />
+        </shape>
+    </item>
+</layer-list>

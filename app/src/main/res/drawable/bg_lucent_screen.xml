@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="#090A0E"
+                android:endColor="#07080B"
+                android:startColor="#0D0F16"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- Мягкий атмосферный блик вверху экрана для ощущения глубины стекла -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.20"
+                android:centerY="0.06"
+                android:endColor="#00E04E3A"
+                android:gradientRadius="320dp"
+                android:startColor="#1CE04E3A"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.88"
+                android:centerY="0.14"
+                android:endColor="#004DA3FF"
+                android:gradientRadius="280dp"
+                android:startColor="#144DA3FF"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

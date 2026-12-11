@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Активный сегмент внутри bg_lucent_tray (20dp - 5dp padding = 15dp) -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#3BFFFFFF">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="15dp" />
+            <gradient
+                android:angle="270"
+                android:endColor="#1EFFFFFF"
+                android:startColor="#2CFFFFFF"
+                android:type="linear" />
+            <stroke
+                android:width="0.8dp"
+                android:color="#36FFFFFF" />
+        </shape>
+    </item>
+</ripple>

@@ -1,0 +1,18 @@
+# Project-specific R8 keep rules for Lucent Дневник
+# AGP automatically combines all keep rule files in src/main/keepRules to pass to R8.
+
+# Keep system-instantiated Android components
+-keep public class com.example.lucentschedule.MainActivity { *; }
+-keep public class com.example.lucentschedule.ScheduleWidgetProvider { *; }
+-keep public class com.example.lucentschedule.myschool.MySchoolLoginActivity { *; }
+-keep public class com.example.lucentschedule.myschool.MySchoolSyncJob { *; }
+
+# Keep enum entries used with valueOf / entries serialization
+-keepclassmembers enum com.example.lucentschedule.** {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# Keep Material BottomSheetBehavior reflection hooks
+-keep class com.google.android.material.bottomsheet.BottomSheetBehavior { *; }
+-keep class androidx.core.content.FileProvider { *; }

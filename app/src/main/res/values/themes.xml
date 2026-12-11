@@ -1,0 +1,26 @@
+<resources>
+    <style name="Base.Theme.MyApplication" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">#07080B</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="colorPrimary">#FFE04E3A</item>
+        <item name="colorSecondary">#FF4DA3FF</item>
+        <item name="colorSurface">#FF13151C</item>
+    </style>
+
+    <style name="Theme.MyApplication" parent="Base.Theme.MyApplication" />
+
+    <style name="Theme.LucentBottomSheet" parent="Theme.Design.BottomSheetDialog">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">#FF0D0F14</item>
+        <item name="bottomSheetStyle">@style/Widget.LucentBottomSheet.Modal</item>
+        <item name="colorPrimary">#FFE04E3A</item>
+        <item name="colorAccent">#FFE04E3A</item>
+    </style>
+
+    <style name="Widget.LucentBottomSheet.Modal" parent="Widget.Design.BottomSheet.Modal">
+        <item name="android:background">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,30 @@
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+*.iml
+/.idea/
+.DS_Store
+Thumbs.db
+
+# Local & Signing Secrets (NEVER commit!)
+local.properties
+signing.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+
+# Build outputs & scratch
+*.apk
+*.aab
+*.ap_
+*.dex
+*.log

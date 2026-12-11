@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (Nothing OS 5): нативное адаптивное стекло, реагирующее на обои и светлую/тёмную тему -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="@dimen/widget_corner_radius" />
+    <solid android:color="@color/lucent_widget_surface_start" />
+    <stroke
+        android:width="0.9dp"
+        android:color="@color/lucent_widget_border" />
+</shape>

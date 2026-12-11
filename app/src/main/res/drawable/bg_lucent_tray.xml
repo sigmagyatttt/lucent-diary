@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Утопленный контейнер-лоток (20dp outer / 5dp padding -> 15dp inner pills) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="#0AFFFFFF" />
+    <stroke
+        android:width="0.7dp"
+        android:color="#15FFFFFF" />
+</shape>

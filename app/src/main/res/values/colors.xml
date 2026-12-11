@@ -1,0 +1,11 @@
+<resources>
+    <!-- Базовая палитра виджета Lucent Dark (API 26–30 fallback) -->
+    <color name="lucent_widget_surface_start">#BA181615</color>
+    <color name="lucent_widget_border">#24FFFFFF</color>
+    <color name="lucent_widget_text_primary">#F5FFFFFF</color>
+    <color name="lucent_widget_text_secondary">#B3FFFFFF</color>
+    <color name="lucent_widget_text_muted">#8CFFFFFF</color>
+    <color name="lucent_widget_text_next_label">#80FFFFFF</color>
+    <color name="lucent_widget_text_next_summary">#E6FFFFFF</color>
+    <color name="lucent_widget_accent">#FFE04E3A</color>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Lucent Дневник</string>
+    <string name="widget_label">Lucent Расписание</string>
+    <string name="widget_description">Виджет расписания 2×2 в стиле Nothing OS 5.0 Lucent с авто-адаптацией под обои и синхронизацией с «Моей школой».</string>
+</resources>

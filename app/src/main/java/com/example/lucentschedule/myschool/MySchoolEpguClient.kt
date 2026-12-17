@@ -1139,128 +1139,6 @@ class MySchoolEpguClient(
             return tokens
         }
 
-        internal class DatamartMerger {
-            private class Bucket {
-                val records = LinkedHashMap<String, JSONObject>()
-                val aliasToCanonical = HashMap<String, String>()
-                val canonicalToAliases = HashMap<String, MutableSet<String>>()
-
-                fun removeCanonical(canonical: String) {
-                    records.remove(canonical)
-                    canonicalToAliases.remove(canonical)?.forEach { aliasToCanonical.remove(it) }
-                }
-            }
-
-            private val buckets = LinkedHashMap<String, Bucket>()
-
-            fun ingestBlock(block: JSONObject, blockIndex: Int) {
-                val objType = MySchoolFormatters.str(block, "obj_type")
-                val dataArr = block.optJSONArray("data") ?: return
-                val bucket = buckets.getOrPut(objType) { Bucket() }
-                val blockFallbackCounts = HashMap<String, Int>()
-                val isMarks = objType.contains("marks") && !objType.contains("pmarks") && !objType.contains("ymarks")
-
-                for (di in 0 until dataArr.length()) {
-                    val rec = dataArr.optJSONObject(di) ?: continue
-                    val ids = extractAliases(objType, rec, isMarks)
-                    val effectiveIds = if (ids.isNotEmpty()) {
-                        ids
-                    } else {
-                        listOf(fallbackKey(isMarks, rec, bucket.records.size, blockIndex, di, blockFallbackCounts))
-                    }
-
-                    val matchedCanonicals = LinkedHashSet<String>()
-                    for (alias in effectiveIds) {
-                        bucket.aliasToCanonical[alias]?.let { matchedCanonicals.add(it) }
-                    }
-
-                    val action = MySchoolFormatters.str(rec, "obj_action")
-                    val isDelete = "delete".equals(action, ignoreCase = true) ||
-                        (isMarks && isDeletedMarkRecord(rec))
-                    if (isDelete) {
-                        matchedCanonicals.forEach { bucket.removeCanonical(it) }
-                        continue
-                    }
-
-                    val canonical = matchedCanonicals.firstOrNull() ?: effectiveIds.first()
-                    if (matchedCanonicals.size > 1) {
-                        // Если ранее запись попала под разными ключами (marks_id vs object_id), сливаем в один
-                        val mergedAliases = bucket.canonicalToAliases.getOrPut(canonical) { LinkedHashSet() }
-                        matchedCanonicals.drop(1).forEach { extra ->
-                            bucket.records.remove(extra)
-                            bucket.canonicalToAliases.remove(extra)?.forEach { a ->
-                                mergedAliases.add(a)
-                                bucket.aliasToCanonical[a] = canonical
-                            }
-                        }
-                    }
-
-                    bucket.records[canonical] = rec
-                    val aliasSet = bucket.canonicalToAliases.getOrPut(canonical) { LinkedHashSet() }
-                    effectiveIds.forEach { alias ->
-                        aliasSet.add(alias)
-                        bucket.aliasToCanonical[alias] = canonical
-                    }
-                }
-            }
-
-            fun toMap(): Map<String, JSONArray> {
-                val out = LinkedHashMap<String, JSONArray>(buckets.size)
-                for ((objType, bucket) in buckets) {
-                    val arr = JSONArray()
-                    bucket.records.values.forEach { arr.put(it) }
-                    out[objType] = arr
-                }
-                return out
-            }
-
-            private fun extractAliases(objType: String, rec: JSONObject, isMarks: Boolean): List<String> {
-                val out = ArrayList<String>(3)
-                if (isMarks) {
-                    out.addAll(extractMarkIdentityTokens(rec))
-                    return out
-                }
-                val mId = MySchoolFormatters.str(rec, "marks_id").trim()
-                if (mId.isNotEmpty()) out.add("m:$mId")
-                if (objType.contains("lessons")) {
-                    val lId = MySchoolFormatters.str(rec, "lesson_id").trim()
-                    if (lId.isNotEmpty()) out.add("l:$lId")
-                }
-                val oId = MySchoolFormatters.str(rec, "object_id").trim()
-                if (oId.isNotEmpty()) out.add("o:$oId")
-                val hId = MySchoolFormatters.str(rec, "homeworks_id").trim()
-                if (hId.isNotEmpty()) out.add("h:$hId")
-                return out
-            }
-
-            private fun fallbackKey(
-                isMarks: Boolean,
-                rec: JSONObject,
-                bucketSize: Int,
-                blockIndex: Int,
-                itemIndex: Int,
-                blockCounts: MutableMap<String, Int>
-            ): String {
-                if (!isMarks) return "#${bucketSize}_${blockIndex}_${itemIndex}"
-                val base = listOf(
-                    MySchoolFormatters.str(rec, "lesson_id").trim(),
-                    MySchoolFormatters.str(rec, "subject_name").trim().lowercase(Locale.ROOT),
-                    MySchoolFormatters.str(rec, "period_id").trim(),
-                    MySchoolFormatters.str(rec, "mark_date").take(10),
-                    MySchoolFormatters.str(rec, "mark_value1").trim(),
-                    MySchoolFormatters.str(rec, "mark_value2").trim(),
-                    rec.optJSONArray("students_test")?.toString().orEmpty(),
-                    MySchoolFormatters.str(rec, "weight").trim(),
-                    MySchoolFormatters.str(rec, "work_name").trim().lowercase(Locale.ROOT),
-                    MySchoolFormatters.str(rec, "work_kind").trim().lowercase(Locale.ROOT),
-                    MySchoolFormatters.str(rec, "comment").trim().lowercase(Locale.ROOT)
-                ).joinToString("|")
-                val occ = blockCounts[base] ?: 0
-                blockCounts[base] = occ + 1
-                return "fb:$base#$occ"
-            }
-        }
-
         private fun sortMarksByDate(arr: JSONArray): JSONArray {
             val list = ArrayList<JSONObject>(arr.length())
             for (i in 0 until arr.length()) {
@@ -1268,6 +1146,128 @@ class MySchoolEpguClient(
             }
             list.sortBy { it.optString("date") }
             return JSONArray().apply { list.forEach { put(it) } }
+        }
+    }
+
+    internal class DatamartMerger {
+        private class Bucket {
+            val records = LinkedHashMap<String, JSONObject>()
+            val aliasToCanonical = HashMap<String, String>()
+            val canonicalToAliases = HashMap<String, MutableSet<String>>()
+
+            fun removeCanonical(canonical: String) {
+                records.remove(canonical)
+                canonicalToAliases.remove(canonical)?.forEach { aliasToCanonical.remove(it) }
+            }
+        }
+
+        private val buckets = LinkedHashMap<String, Bucket>()
+
+        fun ingestBlock(block: JSONObject, blockIndex: Int) {
+            val objType = MySchoolFormatters.str(block, "obj_type")
+            val dataArr = block.optJSONArray("data") ?: return
+            val bucket = buckets.getOrPut(objType) { Bucket() }
+            val blockFallbackCounts = HashMap<String, Int>()
+            val isMarks = objType.contains("marks") && !objType.contains("pmarks") && !objType.contains("ymarks")
+
+            for (di in 0 until dataArr.length()) {
+                val rec = dataArr.optJSONObject(di) ?: continue
+                val ids = extractAliases(objType, rec, isMarks)
+                val effectiveIds = if (ids.isNotEmpty()) {
+                    ids
+                } else {
+                    listOf(fallbackKey(isMarks, rec, bucket.records.size, blockIndex, di, blockFallbackCounts))
+                }
+
+                val matchedCanonicals = LinkedHashSet<String>()
+                for (alias in effectiveIds) {
+                    bucket.aliasToCanonical[alias]?.let { matchedCanonicals.add(it) }
+                }
+
+                val action = MySchoolFormatters.str(rec, "obj_action")
+                val isDelete = "delete".equals(action, ignoreCase = true) ||
+                    (isMarks && isDeletedMarkRecord(rec))
+                if (isDelete) {
+                    matchedCanonicals.forEach { bucket.removeCanonical(it) }
+                    continue
+                }
+
+                val canonical = matchedCanonicals.firstOrNull() ?: effectiveIds.first()
+                if (matchedCanonicals.size > 1) {
+                    // Если ранее запись попала под разными ключами (marks_id vs object_id), сливаем в один
+                    val mergedAliases = bucket.canonicalToAliases.getOrPut(canonical) { LinkedHashSet() }
+                    matchedCanonicals.drop(1).forEach { extra ->
+                        bucket.records.remove(extra)
+                        bucket.canonicalToAliases.remove(extra)?.forEach { a ->
+                            mergedAliases.add(a)
+                            bucket.aliasToCanonical[a] = canonical
+                        }
+                    }
+                }
+
+                bucket.records[canonical] = rec
+                val aliasSet = bucket.canonicalToAliases.getOrPut(canonical) { LinkedHashSet() }
+                effectiveIds.forEach { alias ->
+                    aliasSet.add(alias)
+                    bucket.aliasToCanonical[alias] = canonical
+                }
+            }
+        }
+
+        fun toMap(): Map<String, JSONArray> {
+            val out = LinkedHashMap<String, JSONArray>(buckets.size)
+            for ((objType, bucket) in buckets) {
+                val arr = JSONArray()
+                bucket.records.values.forEach { arr.put(it) }
+                out[objType] = arr
+            }
+            return out
+        }
+
+        private fun extractAliases(objType: String, rec: JSONObject, isMarks: Boolean): List<String> {
+            val out = ArrayList<String>(3)
+            if (isMarks) {
+                out.addAll(extractMarkIdentityTokens(rec))
+                return out
+            }
+            val mId = MySchoolFormatters.str(rec, "marks_id").trim()
+            if (mId.isNotEmpty()) out.add("m:$mId")
+            if (objType.contains("lessons")) {
+                val lId = MySchoolFormatters.str(rec, "lesson_id").trim()
+                if (lId.isNotEmpty()) out.add("l:$lId")
+            }
+            val oId = MySchoolFormatters.str(rec, "object_id").trim()
+            if (oId.isNotEmpty()) out.add("o:$oId")
+            val hId = MySchoolFormatters.str(rec, "homeworks_id").trim()
+            if (hId.isNotEmpty()) out.add("h:$hId")
+            return out
+        }
+
+        private fun fallbackKey(
+            isMarks: Boolean,
+            rec: JSONObject,
+            bucketSize: Int,
+            blockIndex: Int,
+            itemIndex: Int,
+            blockCounts: MutableMap<String, Int>
+        ): String {
+            if (!isMarks) return "#${bucketSize}_${blockIndex}_${itemIndex}"
+            val base = listOf(
+                MySchoolFormatters.str(rec, "lesson_id").trim(),
+                MySchoolFormatters.str(rec, "subject_name").trim().lowercase(Locale.ROOT),
+                MySchoolFormatters.str(rec, "period_id").trim(),
+                MySchoolFormatters.str(rec, "mark_date").take(10),
+                MySchoolFormatters.str(rec, "mark_value1").trim(),
+                MySchoolFormatters.str(rec, "mark_value2").trim(),
+                rec.optJSONArray("students_test")?.toString().orEmpty(),
+                MySchoolFormatters.str(rec, "weight").trim(),
+                MySchoolFormatters.str(rec, "work_name").trim().lowercase(Locale.ROOT),
+                MySchoolFormatters.str(rec, "work_kind").trim().lowercase(Locale.ROOT),
+                MySchoolFormatters.str(rec, "comment").trim().lowercase(Locale.ROOT)
+            ).joinToString("|")
+            val occ = blockCounts[base] ?: 0
+            blockCounts[base] = occ + 1
+            return "fb:$base#$occ"
         }
     }
 }

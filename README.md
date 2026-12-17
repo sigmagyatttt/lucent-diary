@@ -67,7 +67,7 @@ app/src/main/java/com/example/lucentschedule/
 ### Команды
 
 ```bash
-# Юнит-тесты (36 тестов)
+# Юнит-тесты (43 теста)
 ./gradlew testDebugUnitTest
 
 # Android Lint
@@ -88,6 +88,11 @@ app/src/main/java/com/example/lucentschedule/
 ## История изменений
 
 Подробный список изменений по версиям доступен в [CHANGELOG.md](CHANGELOG.md).
+
+## Авторы и контрибьюторы
+
+- **[@sigmagyatttt](https://github.com/sigmagyatttt)** — автор проекта, идея, тестирование и релизы
+- **Antigravity** *(Google DeepMind)* — соавтор (архитектура, Android-код, интеграция «Моя школа», CI/CD)
 
 ## Лицензия
 

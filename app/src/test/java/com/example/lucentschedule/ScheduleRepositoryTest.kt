@@ -426,4 +426,64 @@ class ScheduleRepositoryTest {
         assertTrue(best?.apkUrl?.endsWith("app-release.apk") == true)
         assertEquals(2700000L, best?.apkSizeBytes)
     }
+
+    @Test
+    fun formatWidgetRoomPrefix_omitsKabPrefixForDistantLessons() {
+        assertEquals("каб. 302 · ", ScheduleRepository.formatWidgetRoomPrefix("302"))
+        assertEquals("дистанционно · ", ScheduleRepository.formatWidgetRoomPrefix("дистанционно"))
+        assertEquals("308 / 116 · дистанционно · ", ScheduleRepository.formatWidgetRoomPrefix("308 / 116 · дистанционно"))
+        assertEquals("", ScheduleRepository.formatWidgetRoomPrefix("  "))
+    }
+
+    @Test
+    fun shiftLessonsToNextSlot_doesNotCollapseWhenAlreadyAtEndOfDay() {
+        val lateLessons = listOf(
+            Lesson(1, "Физика", "218", LocalTime.of(23, 20), LocalTime.of(23, 55))
+        )
+        val shifted = ScheduleRepository.shiftLessonsToNextSlot(lateLessons)
+        assertEquals(lateLessons, shifted)
+    }
+
+    @Test
+    fun widgetCoordinator_computeNextTickMillis_usesHourlyCadenceWhenInactive() {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 17, 22, 17, 30)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val nowMs = cal.timeInMillis
+
+        // Неактивный режим (вечер/выходные): следующее пробуждение — ровно в 23:00 (+100 мс)
+        val idleNext = ScheduleWidgetCoordinator.computeNextTickMillis(nowMs, remainingMillis = null, isActive = false)
+        val idleDiffMin = (idleNext - nowMs) / 60_000L
+        assertEquals(42L, idleDiffMin)
+
+        // Активный режим (идёт урок): следующее пробуждение — ровно через ~30 сек (в 22:18)
+        val activeNext = ScheduleWidgetCoordinator.computeNextTickMillis(nowMs, remainingMillis = null, isActive = true)
+        assertTrue(activeNext - nowMs in 29_000L..31_000L)
+
+        // Последняя минута урока: <= 10 сек
+        val secNext = ScheduleWidgetCoordinator.computeNextTickMillis(nowMs, remainingMillis = 6_000L, isActive = true)
+        assertTrue(secNext - nowMs in 6_000L..6_500L)
+    }
+
+    @Test
+    fun pluralMarks_andCrLfEscape_behaveCorrectly() {
+        assertEquals("0 оценок", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(0))
+        assertEquals("1 оценка", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(1))
+        assertEquals("2 оценки", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(2))
+        assertEquals("4 оценки", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(4))
+        assertEquals("5 оценок", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(5))
+        assertEquals("11 оценок", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(11))
+        assertEquals("14 оценок", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(14))
+        assertEquals("21 оценка", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(21))
+        assertEquals("22 оценки", com.example.lucentschedule.myschool.MySchoolFormatters.pluralMarks(22))
+
+        val encoded = ScheduleOverridesStore.encodeLessons(
+            listOf(Lesson(1, "Физика\r\n7-9", "218\r", LocalTime.of(14, 0), LocalTime.of(14, 40)))
+        )
+        assertFalse(encoded.contains("\r"))
+        val decoded = ScheduleOverridesStore.decodeLessons(encoded)!!
+        assertEquals("Физика\n7-9", decoded[0].title)
+        assertEquals("218", decoded[0].room)
+    }
 }

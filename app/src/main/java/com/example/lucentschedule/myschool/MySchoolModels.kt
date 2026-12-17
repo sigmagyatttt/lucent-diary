@@ -604,4 +604,17 @@ object MySchoolFormatters {
 
     fun homeworkKey(id: Long, subject: String, due: String, text: String): String =
         if (id != 0L) "hw_$id" else "hw_${due}_${subject}_${text.hashCode()}"
+
+    fun pluralMarks(count: Int): String {
+        val absCount = kotlin.math.abs(count)
+        val mod100 = absCount % 100
+        val mod10 = absCount % 10
+        val word = when {
+            mod100 in 11..14 -> "оценок"
+            mod10 == 1 -> "оценка"
+            mod10 in 2..4 -> "оценки"
+            else -> "оценок"
+        }
+        return "$count $word"
+    }
 }

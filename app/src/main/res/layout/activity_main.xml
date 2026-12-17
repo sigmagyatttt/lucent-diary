@@ -173,7 +173,10 @@
                 android:gravity="center"
                 android:minHeight="50dp"
                 android:orientation="horizontal"
-                android:paddingHorizontal="16dp">
+                android:paddingStart="14dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="10dp">
 
                 <ImageView
                     android:layout_width="18dp"
@@ -412,10 +415,14 @@
                     android:layout_weight="1"
                     android:background="@drawable/bg_lucent_subcard_ripple"
                     android:clickable="true"
+                    android:ellipsize="end"
                     android:focusable="true"
                     android:fontFamily="monospace"
+                    android:fontFeatureSettings="tnum"
                     android:gravity="center"
                     android:letterSpacing="0.04"
+                    android:maxLines="1"
+                    android:paddingHorizontal="8dp"
                     android:text="7–13 дек"
                     android:textColor="#E6FFFFFF"
                     android:textSize="12sp" />
@@ -469,93 +476,105 @@
                     android:textColor="#7DFFFFFF"
                     android:textSize="11sp" />
 
-                <LinearLayout
+                <HorizontalScrollView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="9dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
 
                     <LinearLayout
-                        android:id="@+id/btn_add_lesson"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="@drawable/bg_lucent_pill_ripple"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:minHeight="42dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="13dp">
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
 
-                        <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
-                            android:layout_marginEnd="5dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_plus"
-                            app:tint="#FFFFFFFF" />
-
-                        <TextView
+                        <LinearLayout
+                            android:id="@+id/btn_add_lesson"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:fontFamily="monospace"
-                            android:text="УРОК"
-                            android:textColor="#FFFFFFFF"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                            android:background="@drawable/bg_lucent_pill_ripple"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:minHeight="42dp"
+                            android:orientation="horizontal"
+                            android:paddingStart="11dp"
+                            android:paddingEnd="13dp">
 
-                    <LinearLayout
-                        android:id="@+id/btn_shift_second"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:background="@drawable/bg_lucent_pill_ripple"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:minHeight="42dp"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="13dp"
-                        android:visibility="gone">
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_marginEnd="5dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_plus"
+                                app:tint="#FFFFFFFF" />
 
-                        <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
-                            android:layout_marginEnd="5dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_clock"
-                            app:tint="#FFE04E3A" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:maxLines="1"
+                                android:text="УРОК"
+                                android:textColor="#FFFFFFFF"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
 
-                        <TextView
+                        <LinearLayout
+                            android:id="@+id/btn_shift_second"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:fontFamily="monospace"
-                            android:text="КО 2-МУ"
-                            android:textColor="#FFFFFFFF"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_lucent_pill_ripple"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:minHeight="42dp"
+                            android:orientation="horizontal"
+                            android:paddingStart="11dp"
+                            android:paddingEnd="13dp"
+                            android:visibility="gone">
 
-                    <TextView
-                        android:id="@+id/btn_reset_day"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:background="@drawable/bg_lucent_danger_ripple"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:fontFamily="monospace"
-                        android:gravity="center"
-                        android:minHeight="42dp"
-                        android:paddingHorizontal="12dp"
-                        android:text="СБРОС"
-                        android:textColor="#FFFF6B5B"
-                        android:textSize="10.5sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-                </LinearLayout>
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_marginEnd="5dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_clock"
+                                app:tint="#FFE04E3A" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="monospace"
+                                android:maxLines="1"
+                                android:text="КО 2-МУ"
+                                android:textColor="#FFFFFFFF"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/btn_reset_day"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:background="@drawable/bg_lucent_danger_ripple"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="monospace"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:minHeight="42dp"
+                            android:paddingHorizontal="12dp"
+                            android:text="СБРОС"
+                            android:textColor="#FFFF6B5B"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </HorizontalScrollView>
             </LinearLayout>
 
             <!-- Список уроков -->
@@ -589,8 +608,11 @@
                     android:id="@+id/tv_marks_summary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
+                    android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
                     android:text="Оценки"
                     android:textColor="#E6FFFFFF"
                     android:textSize="14.5sp" />
@@ -611,6 +633,7 @@
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:minHeight="38dp"
                         android:paddingHorizontal="11dp"
                         android:text="ПРЕДМЕТЫ"
@@ -627,6 +650,7 @@
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:minHeight="38dp"
                         android:paddingHorizontal="11dp"
                         android:text="ПО ДАТАМ"
@@ -663,8 +687,12 @@
                     android:id="@+id/tv_hw_summary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
+                    android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
                     android:text="Домашние задания"
                     android:textColor="#E6FFFFFF"
                     android:textSize="14.5sp" />
@@ -685,6 +713,7 @@
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:minHeight="38dp"
                         android:paddingHorizontal="11dp"
                         android:text="АКТУАЛЬНЫЕ"
@@ -701,6 +730,7 @@
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
+                        android:maxLines="1"
                         android:minHeight="38dp"
                         android:paddingHorizontal="11dp"
                         android:text="ВСЕ"

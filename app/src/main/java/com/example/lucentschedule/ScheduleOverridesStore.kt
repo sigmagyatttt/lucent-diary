@@ -126,6 +126,7 @@ object ScheduleOverridesStore {
 
     private fun escapeField(value: String): String =
         value
+            .replace("\r", "")
             .replace("\\", "\\\\")
             .replace("\t", "\\t")
             .replace("\n", "\\n")

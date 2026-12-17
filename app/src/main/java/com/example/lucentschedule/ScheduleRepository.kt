@@ -248,11 +248,10 @@ object ScheduleRepository {
         }
         val extraStart = safeAddMinutes(last.end, lastBreakMin)
         val extraEnd = safeAddMinutes(extraStart, lastDurationMin)
-        val extraSlot = if (extraEnd.isAfter(extraStart)) {
-            extraStart to extraEnd
-        } else {
-            last.start to last.end
+        if (!extraEnd.isAfter(extraStart)) {
+            return sorted
         }
+        val extraSlot = extraStart to extraEnd
 
         return sorted.mapIndexed { idx, lesson ->
             val (nextStart, nextEnd) = if (idx + 1 < sorted.size) {
@@ -313,7 +312,7 @@ object ScheduleRepository {
 
             return WidgetUiState(
                 dayTitle = dayName,
-                metaPrefix = if (currentLesson.room.isNotBlank()) "каб. ${currentLesson.room} · " else "",
+                metaPrefix = formatWidgetRoomPrefix(currentLesson.room),
                 metaHighlight = currentLesson.tag,
                 mainTitle = currentLesson.widgetTitle,
                 ringText = if (secondsMode != null) "${secondsMode}с" else remainingMin.toString(),
@@ -413,6 +412,16 @@ object ScheduleRepository {
             nextSummary = emptyNextSummary,
             isActive = false
         )
+    }
+
+    internal fun formatWidgetRoomPrefix(room: String): String {
+        val trimmed = room.trim()
+        if (trimmed.isEmpty()) return ""
+        return if (trimmed.contains("дистанц", ignoreCase = true)) {
+            "$trimmed · "
+        } else {
+            "каб. $trimmed · "
+        }
     }
 
     private fun formatLessonSummary(lesson: Lesson): String =

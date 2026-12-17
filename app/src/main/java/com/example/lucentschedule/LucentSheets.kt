@@ -8,7 +8,9 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.InputFilter
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -76,7 +78,8 @@ object LucentSheets {
             initialValue = existing?.title.orEmpty(),
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
             imeAction = EditorInfo.IME_ACTION_NEXT,
-            dp = dp
+            dp = dp,
+            maxLength = 80
         )
         val etRoom = makeLucentField(
             context = context,
@@ -84,7 +87,8 @@ object LucentSheets {
             initialValue = existing?.room.orEmpty(),
             inputType = InputType.TYPE_CLASS_TEXT,
             imeAction = EditorInfo.IME_ACTION_NEXT,
-            dp = dp
+            dp = dp,
+            maxLength = 32
         )
         val etStart = makeLucentField(
             context = context,
@@ -93,7 +97,8 @@ object LucentSheets {
             inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME,
             imeAction = EditorInfo.IME_ACTION_NEXT,
             monospace = true,
-            dp = dp
+            dp = dp,
+            maxLength = 5
         )
         val etEnd = makeLucentField(
             context = context,
@@ -102,7 +107,8 @@ object LucentSheets {
             inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME,
             imeAction = EditorInfo.IME_ACTION_DONE,
             monospace = true,
-            dp = dp
+            dp = dp,
+            maxLength = 5
         )
 
         scrollContent.addView(makeFieldLabel(context, "ПРЕДМЕТ", dp))
@@ -421,9 +427,13 @@ object LucentSheets {
         val tabMarksBtn = TextView(context).apply {
             text = if (allEntries.isNotEmpty()) "ОЦЕНКИ · ${allEntries.size}" else "ОЦЕНКИ"
             typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
             textSize = 10.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
             minHeight = (38 * dp).toInt()
+            setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -432,8 +442,11 @@ object LucentSheets {
             text = "КАЛЬКУЛЯТОР"
             typeface = Typeface.MONOSPACE
             textSize = 10.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
             minHeight = (38 * dp).toInt()
+            setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -625,12 +638,16 @@ object LucentSheets {
         }
         val tvProjectedAvg = TextView(context).apply {
             typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
             textSize = 24f
+            maxLines = 1
             setTypeface(typeface, Typeface.BOLD)
         }
         val tvDelta = TextView(context).apply {
             typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
             textSize = 10.5f
+            maxLines = 1
             visibility = View.GONE
         }
         rightScore.addView(tvProjectedAvg)
@@ -654,15 +671,23 @@ object LucentSheets {
         panel.addView(resultCard)
 
         // 2. Выбор цели (4 / 5) и порога округления (,50 / ,60 / ,65)
-        val goalRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val goalScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 topMargin = (12 * dp).toInt()
             }
+        }
+        val goalRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
         }
 
         val targetTray = LinearLayout(context).apply {
@@ -676,6 +701,7 @@ object LucentSheets {
                 text = "НА $grade"
                 typeface = Typeface.MONOSPACE
                 textSize = 10f
+                maxLines = 1
                 gravity = Gravity.CENTER
                 minHeight = (34 * dp).toInt()
                 setPadding((11 * dp).toInt(), 0, (11 * dp).toInt(), 0)
@@ -694,6 +720,7 @@ object LucentSheets {
         goalRow.addView(targetTray)
 
         val spacer = View(context).apply {
+            minimumWidth = (8 * dp).toInt()
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         }
         goalRow.addView(spacer)
@@ -709,7 +736,9 @@ object LucentSheets {
             val btn = TextView(context).apply {
                 text = label
                 typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
                 textSize = 10f
+                maxLines = 1
                 gravity = Gravity.CENTER
                 minHeight = (34 * dp).toInt()
                 setPadding((9 * dp).toInt(), 0, (9 * dp).toInt(), 0)
@@ -726,7 +755,8 @@ object LucentSheets {
             thrTray.addView(btn)
         }
         goalRow.addView(thrTray)
-        panel.addView(goalRow)
+        goalScroll.addView(goalRow)
+        panel.addView(goalScroll)
 
         // 3. Выбор веса новой оценки (×1 / ×2 / ×3)
         val weightHeader = LinearLayout(context).apply {
@@ -1379,7 +1409,7 @@ object LucentSheets {
 
         val headerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1403,6 +1433,7 @@ object LucentSheets {
             text = title
             textSize = 19.5f
             letterSpacing = -0.02f
+            setLineSpacing(0f, 1.15f)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setTextColor(Color.WHITE)
             setPadding(0, (2 * dp).toInt(), 0, 0)
@@ -1413,9 +1444,11 @@ object LucentSheets {
             headerRow.addView(TextView(context).apply {
                 text = trailingBadge
                 typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
                 textSize = 18f
+                maxLines = 1
                 setTextColor(trailingBadgeColor)
-                setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
+                setPadding((10 * dp).toInt(), (6 * dp).toInt(), (10 * dp).toInt(), 0)
             })
         }
 
@@ -1428,7 +1461,9 @@ object LucentSheets {
             isClickable = true
             isFocusable = true
             setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
-            layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt()).apply {
+                topMargin = (2 * dp).toInt()
+            }
             setOnClickListener { v ->
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 onClose()
@@ -1495,12 +1530,16 @@ object LucentSheets {
         inputType: Int,
         imeAction: Int,
         dp: Float,
-        monospace: Boolean = false
+        monospace: Boolean = false,
+        maxLength: Int = 0
     ): EditText = EditText(context).apply {
         hint = hintText
         setText(initialValue)
         this.inputType = inputType
         this.imeOptions = imeAction
+        if (maxLength > 0) {
+            filters = arrayOf(InputFilter.LengthFilter(maxLength))
+        }
         isSingleLine = true
         textSize = 15.5f
         if (monospace) typeface = Typeface.MONOSPACE
@@ -1528,6 +1567,7 @@ object LucentSheets {
         setTypeface(typeface, Typeface.BOLD)
         gravity = Gravity.CENTER
         minHeight = (50 * dp).toInt()
+        setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (12 * dp).toInt())
         setTextColor(Color.WHITE)
         setBackgroundResource(R.drawable.bg_lucent_button_ripple)
         isClickable = true
@@ -1545,6 +1585,7 @@ object LucentSheets {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         minimumHeight = (48 * dp).toInt()
+        setPadding((14 * dp).toInt(), (10 * dp).toInt(), (16 * dp).toInt(), (10 * dp).toInt())
         setBackgroundResource(R.drawable.bg_lucent_danger_ripple)
         isClickable = true
         isFocusable = true

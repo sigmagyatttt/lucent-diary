@@ -24,7 +24,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         val state = ScheduleOverridesStore.getCurrentState(context)
-        ScheduleWidgetCoordinator.scheduleNextTick(context, state.remainingMillis)
+        ScheduleWidgetCoordinator.scheduleNextTick(context, state.remainingMillis, state.isActive)
     }
 
     override fun onUpdate(
@@ -48,7 +48,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 ringBitmap
             )
         }
-        ScheduleWidgetCoordinator.scheduleNextTick(appContext, state.remainingMillis)
+        ScheduleWidgetCoordinator.scheduleNextTick(appContext, state.remainingMillis, state.isActive)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -145,7 +145,7 @@ object ScheduleWidgetCoordinator {
         for (id in ids) {
             updateWidget(appContext, manager, id, state, palette, styleMode, ringBitmap)
         }
-        scheduleNextTick(appContext, state.remainingMillis)
+        scheduleNextTick(appContext, state.remainingMillis, state.isActive)
     }
 
     fun updateWidget(
@@ -225,25 +225,17 @@ object ScheduleWidgetCoordinator {
         alarmManager.cancel(getTickPendingIntent(appContext))
     }
 
-    fun scheduleNextTick(context: Context, remainingMillis: Long? = null) {
+    fun scheduleNextTick(
+        context: Context,
+        remainingMillis: Long? = null,
+        isActive: Boolean = true
+    ) {
         val appContext = context.applicationContext
         val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = getTickPendingIntent(appContext)
 
-        val triggerAtMillis = if (remainingMillis != null) {
-            val delayMs = if (remainingMillis <= 10_000L) {
-                remainingMillis + 150L
-            } else {
-                10_000L
-            }
-            System.currentTimeMillis() + delayMs.coerceAtLeast(1_000L)
-        } else {
-            Calendar.getInstance().apply {
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                add(Calendar.MINUTE, 1)
-            }.timeInMillis + 100L
-        }
+        val nowMs = System.currentTimeMillis()
+        val triggerAtMillis = computeNextTickMillis(nowMs, remainingMillis, isActive)
 
         val canUseExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             alarmManager.canScheduleExactAlarms()
@@ -257,6 +249,38 @@ object ScheduleWidgetCoordinator {
         } catch (_: SecurityException) {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, triggerAtMillis, pendingIntent)
         }
+    }
+
+    internal fun computeNextTickMillis(
+        nowMs: Long,
+        remainingMillis: Long?,
+        isActive: Boolean
+    ): Long {
+        if (remainingMillis != null) {
+            val delayMs = if (remainingMillis <= 10_000L) {
+                remainingMillis + 150L
+            } else {
+                10_000L
+            }
+            return nowMs + delayMs.coerceAtLeast(1_000L)
+        }
+        if (!isActive) {
+            // Вне учебного времени (вечер/ночь/выходные) обновляемся на границе ближайшего часа
+            // вместо пробуждения CPU каждую минуту — экономит заряд и вовремя переходит в «До уроков» в 00:00.
+            return Calendar.getInstance().apply {
+                timeInMillis = nowMs
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                add(Calendar.HOUR_OF_DAY, 1)
+            }.timeInMillis + 100L
+        }
+        return Calendar.getInstance().apply {
+            timeInMillis = nowMs
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.MINUTE, 1)
+        }.timeInMillis + 100L
     }
 
     private fun getTickPendingIntent(appContext: Context): PendingIntent {

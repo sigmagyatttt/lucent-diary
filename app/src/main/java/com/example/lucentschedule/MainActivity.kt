@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.TextUtils
 import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -79,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     private var availableUpdate: UpdateRelease? = null
     private var isCheckingUpdate: Boolean = false
     private var pendingInstallApk: java.io.File? = null
+    private var cachedJsonMemory: JSONObject? = null
+    private var cacheMemoryLoaded: Boolean = false
 
     private var selectedTab: Int = TAB_SCHEDULE
     private var selectedWeekMonday: LocalDate = MySchoolRepo.defaultTargetMonday()
@@ -106,7 +109,7 @@ class MainActivity : AppCompatActivity() {
     private val ticker = object : Runnable {
         override fun run() {
             if (!isFinishing && !isDestroyed) {
-                val state = bindWidgetPreview()
+                val state = bindWidgetPreview(loadCacheIfLoggedIn())
                 val delayMs = if (state.remainingMillis != null) 1_000L else 15_000L
                 uiHandler.postDelayed(this, delayMs)
             }
@@ -117,6 +120,7 @@ class MainActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK && store.isLoggedIn()) {
+            invalidateMemoryCache()
             sessionExpiredBanner = false
             MySchoolAutoSync.ensureChannel(applicationContext)
             MySchoolAutoSync.scheduleIfLoggedIn(applicationContext)
@@ -156,6 +160,10 @@ class MainActivity : AppCompatActivity() {
             showAllHomework = savedInstanceState.getBoolean(KEY_SHOW_ALL_HW, false)
             savedInstanceState.getStringArrayList(KEY_EXPANDED_LESSONS)?.let {
                 expandedLessonKeys.addAll(it)
+            }
+            savedInstanceState.getString(KEY_PENDING_INSTALL_APK)?.let { path ->
+                val f = java.io.File(path)
+                if (f.exists()) pendingInstallApk = f
             }
         } else {
             val extraTab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
@@ -220,10 +228,12 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean(KEY_MARKS_BY_DATE, marksByDate)
         outState.putBoolean(KEY_SHOW_ALL_HW, showAllHomework)
         outState.putStringArrayList(KEY_EXPANDED_LESSONS, ArrayList(expandedLessonKeys))
+        pendingInstallApk?.absolutePath?.let { outState.putString(KEY_PENDING_INSTALL_APK, it) }
     }
 
     override fun onResume() {
         super.onResume()
+        invalidateMemoryCache()
         ScheduleOverridesStore.pruneExpired(applicationContext)
         updateExactAlarmBanner()
         ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
@@ -388,6 +398,10 @@ class MainActivity : AppCompatActivity() {
             val current = ScheduleOverridesStore.getLessonsForDate(applicationContext, date)
             if (current.isEmpty()) return@setOnClickListener
             val shifted = ScheduleRepository.shiftLessonsToNextSlot(current)
+            if (shifted == current) {
+                showToast("Нельзя сдвинуть позже конца дня", Toast.LENGTH_SHORT)
+                return@setOnClickListener
+            }
             ScheduleOverridesStore.saveOverride(
                 applicationContext,
                 date,
@@ -445,8 +459,22 @@ class MainActivity : AppCompatActivity() {
     private fun selectedDate(): LocalDate =
         selectedWeekMonday.plusDays((selectedDay.value - DayOfWeek.MONDAY.value).toLong())
 
-    private fun loadCacheIfLoggedIn(): JSONObject? =
-        if (store.isLoggedIn()) store.cache() else null
+    private fun invalidateMemoryCache() {
+        cachedJsonMemory = null
+        cacheMemoryLoaded = false
+    }
+
+    private fun loadCacheIfLoggedIn(): JSONObject? {
+        if (!store.isLoggedIn()) {
+            invalidateMemoryCache()
+            return null
+        }
+        if (!cacheMemoryLoaded) {
+            cachedJsonMemory = store.cache()
+            cacheMemoryLoaded = true
+        }
+        return cachedJsonMemory
+    }
 
     private fun onWeekChanged() {
         expandedLessonKeys.clear()
@@ -493,8 +521,11 @@ class MainActivity : AppCompatActivity() {
                 text = mode.label
                 typeface = Typeface.MONOSPACE
                 textSize = 10.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
                 minHeight = (38 * dp).toInt()
+                setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
                 isClickable = true
                 isFocusable = true
                 setTextColor(if (selected) Color.WHITE else Color.parseColor("#8CE6EAF0"))
@@ -642,9 +673,12 @@ class MainActivity : AppCompatActivity() {
                 text = label
                 typeface = Typeface.MONOSPACE
                 textSize = 10.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 if (selected) setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 minHeight = (44 * dp).toInt()
+                setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
                 isClickable = true
                 isFocusable = true
                 setTextColor(if (selected) Color.WHITE else Color.parseColor("#8CE6EAF0"))
@@ -844,8 +878,9 @@ class MainActivity : AppCompatActivity() {
         val draggableCards = mutableListOf<LessonCardHandle>()
         val hasCancelledInterleaved = resolved.displayLessons.any { it.cancelled }
 
+        var nextActiveIdx = 0
         resolved.displayLessons.forEachIndexed { idx, item ->
-            val editIndex = if (item.cancelled) null else activeLessons.indexOf(item.lesson).takeIf { it >= 0 }
+            val editIndex = if (item.cancelled) null else nextActiveIdx++
             val expandKey = "$targetDate|${item.lesson.start}|${item.lesson.title}|$idx"
             val handle = buildLessonCard(
                 item = item,
@@ -1210,6 +1245,7 @@ class MainActivity : AppCompatActivity() {
         val timeView = TextView(this).apply {
             text = timeText
             typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
             textSize = 11.5f
             setTextColor(Color.WHITE)
             setPadding(0, (2 * dp).toInt(), 0, 0)
@@ -1255,7 +1291,14 @@ class MainActivity : AppCompatActivity() {
             text = roomLabel
             typeface = Typeface.MONOSPACE
             textSize = 10.5f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.parseColor("#8CE6EAF0"))
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1f
+            )
         })
 
         if (hasHomework) {
@@ -1263,6 +1306,7 @@ class MainActivity : AppCompatActivity() {
                 text = "ДЗ"
                 typeface = Typeface.MONOSPACE
                 textSize = 9.5f
+                maxLines = 1
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(Color.parseColor("#FFE04E3A"))
                 background = GradientDrawable().apply {
@@ -1282,14 +1326,18 @@ class MainActivity : AppCompatActivity() {
         infoCol.addView(metaRow)
 
         if (item.marks.isNotEmpty()) {
+            val marksScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                setPadding(0, (6 * dp).toInt(), 0, 0)
+            }
             val marksRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, (6 * dp).toInt(), 0, 0)
             }
             item.marks.forEach { badge ->
                 marksRow.addView(buildMarkPill(badge.value, badge.weight, dp, compact = true))
             }
-            infoCol.addView(marksRow)
+            marksScroll.addView(marksRow)
+            infoCol.addView(marksScroll)
         }
 
         // Индикатор раскрытия шторки с ДЗ (статический сдвиг цвета + поворот шеврона)
@@ -1449,7 +1497,7 @@ class MainActivity : AppCompatActivity() {
             isClickable = true
             isFocusable = true
             setBackgroundResource(R.drawable.bg_lucent_pill_ripple)
-            setPadding((12 * dp).toInt(), (7 * dp).toInt(), (12 * dp).toInt(), (7 * dp).toInt())
+            setPadding((10 * dp).toInt(), (7 * dp).toInt(), (12 * dp).toInt(), (7 * dp).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1472,6 +1520,8 @@ class MainActivity : AppCompatActivity() {
             text = title
             typeface = Typeface.MONOSPACE
             textSize = 11f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
             setTextColor(Color.parseColor("#FF6BB5FF"))
         })
         LucentMotion.attachPressScale(pill)
@@ -1609,8 +1659,9 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#8CE6EAF0"))
         })
         leftCol.addView(TextView(this).apply {
-            text = "${subjects.size} предм. · $total оценок"
+            text = "${subjects.size} предм. · ${MySchoolFormatters.pluralMarks(total)}"
             textSize = 12f
+            fontFeatureSettings = "tnum"
             setTextColor(Color.parseColor("#A6E6EAF0"))
             setPadding(0, (3 * dp).toInt(), 0, 0)
         })
@@ -1619,7 +1670,9 @@ class MainActivity : AppCompatActivity() {
         topRow.addView(TextView(this).apply {
             text = overallGpa
             typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
             textSize = 26f
+            maxLines = 1
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(avgColor(overallGpaVal))
         })
@@ -1659,9 +1712,12 @@ class MainActivity : AppCompatActivity() {
             }
             card.addView(bar)
 
+            val legendScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                setPadding(0, (8 * dp).toInt(), 0, 0)
+            }
             val legend = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, (8 * dp).toInt(), 0, 0)
             }
             listOf(
                 Triple("5", c5, "#FF34C759"),
@@ -1672,7 +1728,9 @@ class MainActivity : AppCompatActivity() {
                 legend.addView(TextView(this).apply {
                     text = "$grade×$count"
                     typeface = Typeface.MONOSPACE
+                    fontFeatureSettings = "tnum"
                     textSize = 10.5f
+                    maxLines = 1
                     setTextColor(Color.parseColor(hex))
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1682,7 +1740,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 })
             }
-            card.addView(legend)
+            legendScroll.addView(legend)
+            card.addView(legendScroll)
         }
 
         card.addView(TextView(this).apply {
@@ -1734,7 +1793,9 @@ class MainActivity : AppCompatActivity() {
             val avgView = TextView(this).apply {
                 text = subj.average
                 typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
                 textSize = 14.5f
+                maxLines = 1
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(avgColor(avgVal))
                 setPadding((8 * dp).toInt(), 0, 0, 0)
@@ -2056,6 +2117,7 @@ class MainActivity : AppCompatActivity() {
                 onScheduleReady = {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
+                            invalidateMemoryCache()
                             renderAll(animateContent = false)
                         }
                     }
@@ -2064,6 +2126,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 isSyncing = false
+                invalidateMemoryCache()
                 handleSyncResult(result, userInitiated)
             }
         }
@@ -2079,6 +2142,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 isSyncing = false
+                invalidateMemoryCache()
                 if (result.sessionExpired) {
                     sessionExpiredBanner = true
                 } else if (result.error != null) {
@@ -2143,6 +2207,7 @@ class MainActivity : AppCompatActivity() {
         val rows = LucentSheets.buildRegionRows(store.region()) { picked ->
             if (picked != store.region()) {
                 store.logout()
+                invalidateMemoryCache()
                 store.setRegion(picked)
                 MySchoolAutoSync.cancel(applicationContext)
                 sessionExpiredBanner = false
@@ -2403,6 +2468,7 @@ class MainActivity : AppCompatActivity() {
             confirmLabel = "ВЫЙТИ ИЗ АККАУНТА",
             onConfirm = {
                 store.logout()
+                invalidateMemoryCache()
                 MySchoolAutoSync.cancel(applicationContext)
                 sessionExpiredBanner = false
                 lastSyncStatusLine = null
@@ -2459,8 +2525,9 @@ class MainActivity : AppCompatActivity() {
             defaultEnd = defaultEnd,
             onSave = { title, room, start, end ->
                 val resolvedRoom = ScheduleRepository.resolveRoom(room, title)
+                val existingMinNum = currentLessons.minOfOrNull { it.number }?.coerceAtLeast(1) ?: 1
                 val updated = Lesson(
-                    number = existing?.number ?: (currentLessons.size + 1),
+                    number = existing?.number ?: existingMinNum,
                     title = title,
                     room = resolvedRoom,
                     start = start,
@@ -2471,7 +2538,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     currentLessons.add(updated)
                 }
-                val keepNumbers = (currentLessons.firstOrNull()?.number ?: 1) > 1
+                val keepNumbers = existingMinNum > 1
                 ScheduleOverridesStore.saveOverride(
                     applicationContext,
                     targetDate,
@@ -2515,8 +2582,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindWidgetPreview(cachedJson: JSONObject? = null): WidgetUiState {
-        val state = if (cachedJson != null) {
-            MySchoolRepo.getCurrentWidgetState(applicationContext, cachedJson = cachedJson)
+        val effectiveCache = cachedJson ?: loadCacheIfLoggedIn()
+        val state = if (effectiveCache != null) {
+            MySchoolRepo.getCurrentWidgetState(applicationContext, cachedJson = effectiveCache)
         } else {
             ScheduleOverridesStore.getCurrentState(applicationContext)
         }
@@ -2584,10 +2652,20 @@ class MainActivity : AppCompatActivity() {
                 LucentMotion.attachPressScale(banner)
                 banner.setOnClickListener { view ->
                     view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                    val exactIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                         data = Uri.fromParts("package", packageName, null)
                     }
-                    startActivity(intent)
+                    runCatching { startActivity(exactIntent) }.onFailure {
+                        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                        }
+                        runCatching { startActivity(fallback) }.onFailure {
+                            showToast(
+                                "Откройте Настройки → Приложения → Lucent Дневник → Будильники и напоминания",
+                                Toast.LENGTH_LONG
+                            )
+                        }
+                    }
                 }
                 return
             }
@@ -2636,5 +2714,6 @@ class MainActivity : AppCompatActivity() {
         private const val KEY_MARKS_BY_DATE = "marks_by_date"
         private const val KEY_SHOW_ALL_HW = "show_all_hw"
         private const val KEY_EXPANDED_LESSONS = "expanded_lessons"
+        private const val KEY_PENDING_INSTALL_APK = "pending_install_apk"
     }
 }

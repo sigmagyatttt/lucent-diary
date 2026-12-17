@@ -520,6 +520,7 @@ class MySchoolMesClient(
 
                 val periods = s.optJSONArray("periods")
                 val allMarks = JSONArray()
+                val seenAllMarkIds = HashSet<String>()
                 var activePeriod: JSONObject? = null
                 if (periods != null) {
                     for (j in 0 until periods.length()) {
@@ -534,6 +535,8 @@ class MySchoolMesClient(
                         if (pMarks != null) {
                             for (k in 0 until pMarks.length()) {
                                 val m = pMarks.optJSONObject(k) ?: continue
+                                val mid = MySchoolFormatters.str(m, "id").trim()
+                                if (mid.isNotEmpty() && !seenAllMarkIds.add(mid)) continue
                                 allMarks.put(normalizeMark(m, pTitle))
                             }
                         }
@@ -548,10 +551,13 @@ class MySchoolMesClient(
                 subj.put("periodMark", MySchoolFormatters.str(activePeriod, "value"))
 
                 val currentMarks = JSONArray()
+                val seenCurrentMarkIds = HashSet<String>()
                 val activeMarksArr = activePeriod?.optJSONArray("marks")
                 if (activeMarksArr != null) {
                     for (k in 0 until activeMarksArr.length()) {
                         val m = activeMarksArr.optJSONObject(k) ?: continue
+                        val mid = MySchoolFormatters.str(m, "id").trim()
+                        if (mid.isNotEmpty() && !seenCurrentMarkIds.add(mid)) continue
                         currentMarks.put(normalizeMark(m, activeTitle))
                     }
                 }

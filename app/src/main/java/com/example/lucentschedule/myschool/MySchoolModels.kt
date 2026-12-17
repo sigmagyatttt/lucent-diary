@@ -264,15 +264,19 @@ object MySchoolFormatters {
                 continue
             }
             val title = pickPreferredSubjectTitle(group.map { it.subject })
-            val mergedMarks = group
-                .flatMap { it.marks }
-                .map { if (it.subject == title) it else it.copy(subject = title) }
-                .sortedBy { it.date }
-            val mergedAllMarks = group
-                .flatMap { it.allMarks.ifEmpty { it.marks } }
-                .map { if (it.subject == title) it else it.copy(subject = title) }
-                .sortedBy { it.date }
-            val byRichness = group.sortedByDescending { it.marks.size }
+            val byRichness = group.sortedWith(
+                compareByDescending<SubjectMarks> { it.marks.size }
+                    .thenByDescending { it.allMarks.size }
+                    .thenByDescending { subjectMetadataRichness(it.allMarks.ifEmpty { it.marks }) }
+            )
+            val mergedMarks = mergeMarksAcrossAliases(
+                lists = byRichness.map { it.marks },
+                preferredSubject = title
+            )
+            val mergedAllMarks = mergeMarksAcrossAliases(
+                lists = byRichness.map { it.allMarks.ifEmpty { it.marks } },
+                preferredSubject = title
+            )
             val targetForAvg = mergedMarks.ifEmpty { mergedAllMarks }
             val average = computeWeightedAverage(targetForAvg).ifEmpty {
                 byRichness.firstNotNullOfOrNull { it.average.takeIf { a -> a.isNotEmpty() } }.orEmpty()
@@ -292,6 +296,115 @@ object MySchoolFormatters {
         }
         return merged.sortedBy { it.subject.lowercase(Locale.getDefault()) }
     }
+
+    private fun subjectMetadataRichness(marks: List<MarkEntry>): Int =
+        marks.sumOf { m ->
+            var score = 0
+            if (m.form.isNotBlank()) score += 2
+            if (m.comment.isNotBlank()) score += 2
+            if (m.period.isNotBlank()) score += 1
+            score
+        }
+
+    /**
+     * Мультимножественное объединение оценок из дублирующихся ФГОС-алиасов одного предмета
+     * (например, «Алгебра» + «Алгебра и начала математического анализа»):
+     * - одинаковые оценки, продублированные в обоих алиасах, схлопываются в одну (с сохранением
+     *   наиболее полных метаданных form/comment/period);
+     * - две настоящие одинаковые оценки в один день внутри ОДНОГО алиаса сохраняются обе.
+     */
+    internal fun mergeMarksAcrossAliases(
+        lists: List<List<MarkEntry>>,
+        preferredSubject: String
+    ): List<MarkEntry> {
+        val nonEmpty = lists.filter { it.isNotEmpty() }
+        if (nonEmpty.isEmpty()) return emptyList()
+
+        val accumulated = ArrayList<MarkEntry>()
+        nonEmpty[0].forEach { m ->
+            accumulated.add(if (m.subject == preferredSubject) m else m.copy(subject = preferredSubject))
+        }
+
+        for (listIdx in 1 until nonEmpty.size) {
+            val incoming = nonEmpty[listIdx]
+            val poolSize = accumulated.size
+            val used = BooleanArray(poolSize)
+            val unmatched = ArrayList<MarkEntry>()
+
+            // Проход 1: точное совпадение (дата, оценка, вес, форма, комментарий, период, экзамен)
+            for (raw in incoming) {
+                val cand = if (raw.subject == preferredSubject) raw else raw.copy(subject = preferredSubject)
+                var matchedIdx = -1
+                for (j in 0 until poolSize) {
+                    if (!used[j] && isExactMarkMatch(accumulated[j], cand)) {
+                        matchedIdx = j
+                        break
+                    }
+                }
+                if (matchedIdx >= 0) {
+                    used[matchedIdx] = true
+                } else {
+                    unmatched.add(cand)
+                }
+            }
+
+            // Проход 2: совместимые метаданные (у одного алиаса пустые form/comment/period, у другого заполнены)
+            for (cand in unmatched) {
+                var matchedIdx = -1
+                for (j in 0 until poolSize) {
+                    if (!used[j] && isCompatibleMarkMirror(accumulated[j], cand)) {
+                        matchedIdx = j
+                        break
+                    }
+                }
+                if (matchedIdx >= 0) {
+                    used[matchedIdx] = true
+                    accumulated[matchedIdx] = mergeMarkMetadata(accumulated[matchedIdx], cand)
+                } else {
+                    accumulated.add(cand)
+                }
+            }
+        }
+
+        return accumulated.sortedBy { it.date }
+    }
+
+    private fun normField(raw: String): String =
+        raw.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+
+    private fun isExactMarkMatch(a: MarkEntry, b: MarkEntry): Boolean =
+        a.date.take(10) == b.date.take(10) &&
+            a.value.trim() == b.value.trim() &&
+            a.weight == b.weight &&
+            a.isExam == b.isExam &&
+            normField(a.form) == normField(b.form) &&
+            normField(a.comment) == normField(b.comment) &&
+            normField(a.period) == normField(b.period)
+
+    private fun isCompatibleMarkMirror(a: MarkEntry, b: MarkEntry): Boolean {
+        if (a.date.take(10) != b.date.take(10)) return false
+        if (a.value.trim() != b.value.trim()) return false
+        if (a.weight != b.weight) return false
+        if (a.isExam != b.isExam) return false
+        val fa = normField(a.form)
+        val fb = normField(b.form)
+        if (fa.isNotEmpty() && fb.isNotEmpty() && fa != fb) return false
+        val ca = normField(a.comment)
+        val cb = normField(b.comment)
+        if (ca.isNotEmpty() && cb.isNotEmpty() && ca != cb) return false
+        val pa = normField(a.period)
+        val pb = normField(b.period)
+        if (pa.isNotEmpty() && pb.isNotEmpty() && pa != pb) return false
+        return true
+    }
+
+    private fun mergeMarkMetadata(existing: MarkEntry, incoming: MarkEntry): MarkEntry =
+        existing.copy(
+            form = existing.form.ifBlank { incoming.form },
+            comment = existing.comment.ifBlank { incoming.comment },
+            period = existing.period.ifBlank { incoming.period },
+            date = if (incoming.date.length > existing.date.length) incoming.date else existing.date
+        )
 
     fun shortDate(date: LocalDate?): String {
         if (date == null) return ""

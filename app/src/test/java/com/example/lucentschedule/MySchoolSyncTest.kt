@@ -564,4 +564,223 @@ class MySchoolSyncTest {
         assertEquals("Химия 8-9", resolved.displayLessons[2].lesson.title)
         assertEquals("Химия 8-9", resolved.displayLessons[3].lesson.title)
     }
+
+    @Test
+    fun parseSubjectMarksArray_deduplicatesMirroredMarksAcrossAliasesWhileKeepingRealDoubles() {
+        fun markJson(
+            value: String,
+            date: String,
+            period: String,
+            weight: Int = 1,
+            form: String = "",
+            comment: String = ""
+        ): JSONObject = JSONObject()
+            .put("value", value)
+            .put("date", date)
+            .put("period", period)
+            .put("weight", weight)
+            .put("form", form)
+            .put("comment", comment)
+
+        fun subjJson(
+            name: String,
+            marks: List<JSONObject>,
+            allMarks: List<JSONObject>
+        ): JSONObject = JSONObject()
+            .put("subject", name)
+            .put("period", "II четверть")
+            .put("marks", JSONArray().apply { marks.forEach { put(it) } })
+            .put("allMarks", JSONArray().apply { allMarks.forEach { put(it) } })
+
+        // Реальный сценарий со скрина: старые оценки (сен–ноя) продублированы в обоих алиасах,
+        // а свежие оценки (9 дек и 14 дек) + двойная пятёрка 15 дек есть только в одном.
+        val algMarks = listOf(
+            markJson("4", "2026-11-11", "II четверть"),
+            markJson("3", "2026-11-25", "II четверть"),
+            markJson("3", "2026-12-09", "II четверть", form = "Контрольная работа"),
+            markJson("5", "2026-12-14", "II четверть"),
+            // Две настоящие пятёрки за один день в одном предмете — обе должны сохраниться!
+            markJson("5", "2026-12-15", "II четверть"),
+            markJson("5", "2026-12-15", "II четверть")
+        )
+        val algAllMarks = listOf(
+            markJson("5", "2026-09-16", "I четверть"),
+            markJson("5", "2026-10-12", "I четверть"),
+            markJson("5", "2026-10-14", "I четверть")
+        ) + algMarks
+
+        val fgosMarks = listOf(
+            // Та же «4» за 11 ноя, но с заполненной формой — метаданные должны подтянуться!
+            markJson("4", "2026-11-11", "II четверть", form = "Самостоятельная работа"),
+            markJson("3", "2026-11-25", "II четверть"),
+            // Зеркало одной из двух пятёрок 15 дек — не должно создать третью!
+            markJson("5", "2026-12-15", "II четверть")
+        )
+        val fgosAllMarks = listOf(
+            markJson("5", "2026-09-16", "I четверть"),
+            markJson("5", "2026-10-12", "I четверть"),
+            markJson("5", "2026-10-14", "I четверть")
+        ) + fgosMarks
+
+        val raw = JSONArray()
+            .put(subjJson("Алгебра", algMarks, algAllMarks))
+            .put(subjJson("Алгебра и начала математического анализа", fgosMarks, fgosAllMarks))
+
+        val parsed = MySchoolFormatters.parseSubjectMarksArray(raw)
+        assertEquals(1, parsed.size)
+        val alg = parsed[0]
+        assertEquals("Алгебра", alg.subject)
+        // II четверть: 4 (11 ноя), 3 (25 ноя), 3 (9 дек), 5 (14 дек), 5 (15 дек), 5 (15 дек) -> 6 оценок
+        assertEquals(6, alg.marks.size)
+        // (4 + 3 + 3 + 5 + 5 + 5) / 6 = 25 / 6 = 4,17
+        assertEquals("4,17", alg.average)
+        // Всего с I четвертью: 3 + 6 = 9 (а не 15!)
+        assertEquals(9, alg.allMarks.size)
+        // Метаданные из второго алиаса перенеслись на оценку 11 ноя
+        val nov11 = alg.marks.first { it.date == "2026-11-11" }
+        assertEquals("Самостоятельная работа", nov11.form)
+        // Обе настоящие пятёрки за 15 дек сохранились, третьей нет
+        assertEquals(2, alg.marks.count { it.date == "2026-12-15" && it.value == "5" })
+    }
+
+    @Test
+    fun epguDatamartMerger_handlesCrossIdDeletesUpdatesAndIdlessBlockRepeats() {
+        val merger = MySchoolEpguClient.DatamartMerger()
+
+        // Блок 1 (неделя 46):
+        // - M1 с object_id=O1 (потом удалится по одному object_id)
+        // - M2 с object_id=O2 (потом обновится новым marks_id=M2_NEW при том же object_id=O2)
+        // - две оценки без ID в одном блоке (обе настоящие)
+        // - неактивная запись active=false (должна быть отброшена)
+        val block1 = JSONObject()
+            .put("obj_type", "student_marks")
+            .put(
+                "data",
+                JSONArray()
+                    .put(
+                        JSONObject()
+                            .put("marks_id", "M1")
+                            .put("object_id", "O1")
+                            .put("subject_name", "Алгебра")
+                            .put("mark_date", "2026-11-11")
+                            .put("mark_value1", "3")
+                    )
+                    .put(
+                        JSONObject()
+                            .put("marks_id", "M2")
+                            .put("object_id", "O2")
+                            .put("subject_name", "Алгебра")
+                            .put("mark_date", "2026-11-12")
+                            .put("mark_value1", "4")
+                    )
+                    .put(
+                        JSONObject()
+                            .put("subject_name", "Физика")
+                            .put("mark_date", "2026-11-13")
+                            .put("mark_value1", "5")
+                    )
+                    .put(
+                        JSONObject()
+                            .put("subject_name", "Физика")
+                            .put("mark_date", "2026-11-13")
+                            .put("mark_value1", "5")
+                    )
+                    .put(
+                        JSONObject()
+                            .put("marks_id", "M_INACTIVE")
+                            .put("subject_name", "Алгебра")
+                            .put("mark_date", "2026-11-14")
+                            .put("mark_value1", "2")
+                            .put("active", false)
+                    )
+            )
+
+        // Блок 2 (неделя 47):
+        // - delete только с object_id=O1 -> обязан удалить M1!
+        // - update с новым marks_id=M2_NEW и тем же object_id=O2 -> обязан заменить M2, не дублируя!
+        // - повторная доставка одной оценки без ID по Физике -> должна схлопнуться с #0!
+        val block2 = JSONObject()
+            .put("obj_type", "student_marks")
+            .put(
+                "data",
+                JSONArray()
+                    .put(
+                        JSONObject()
+                            .put("object_id", "O1")
+                            .put("obj_action", "delete")
+                    )
+                    .put(
+                        JSONObject()
+                            .put("marks_id", "M2_NEW")
+                            .put("object_id", "O2")
+                            .put("subject_name", "Алгебра")
+                            .put("mark_date", "2026-11-12")
+                            .put("mark_value1", "5")
+                    )
+                    .put(
+                        JSONObject()
+                            .put("subject_name", "Физика")
+                            .put("mark_date", "2026-11-13")
+                            .put("mark_value1", "5")
+                    )
+            )
+
+        merger.ingestBlock(block1, 0)
+        merger.ingestBlock(block2, 1)
+
+        val marks = merger.toMap()["student_marks"]!!
+        // Остались: обновлённая M2_NEW («5» по Алгебре) + 2 настоящие «5» по Физике = 3 записи
+        assertEquals(3, marks.length())
+        val values = (0 until marks.length()).map { i ->
+            val o = marks.getJSONObject(i)
+            "${o.optString("subject_name")}:${o.optString("mark_value1")}"
+        }
+        assertEquals(listOf("Алгебра:5", "Физика:5", "Физика:5"), values)
+    }
+
+    @Test
+    fun epguDeduplicateRawMarks_removesSameLessonWorkAndSameTimestampDuplicates() {
+        val raw = JSONArray()
+            .put(
+                JSONObject()
+                    .put("marks_id", "A1")
+                    .put("lesson_id", "L10")
+                    .put("work_id", "W1")
+                    .put("subject_name", "Алгебра")
+                    .put("mark_date", "2026-11-25")
+                    .put("mark_value1", "3")
+            )
+            // Дубликат той же ячейки (lesson_id + work_id) с другим marks_id
+            .put(
+                JSONObject()
+                    .put("marks_id", "A2")
+                    .put("lesson_id", "L10")
+                    .put("work_id", "W1")
+                    .put("subject_name", "Алгебра")
+                    .put("mark_date", "2026-11-25")
+                    .put("mark_value1", "3")
+            )
+            // Ре-импорт с одинаковым create_datetime в другую секунду не попадает, а в ту же — схлопывается
+            .put(
+                JSONObject()
+                    .put("marks_id", "B1")
+                    .put("subject_name", "География")
+                    .put("mark_date", "2026-11-20")
+                    .put("mark_value1", "5")
+                    .put("create_datetime", "2026-11-20T15:10:02")
+            )
+            .put(
+                JSONObject()
+                    .put("marks_id", "B2")
+                    .put("subject_name", "География 5-9")
+                    .put("mark_date", "2026-11-20")
+                    .put("mark_value1", "5")
+                    .put("create_datetime", "2026-11-20T15:10:02")
+            )
+
+        val cleaned = MySchoolEpguClient.deduplicateRawMarks(raw, studentId = "S1")
+        assertEquals(2, cleaned.length())
+        assertEquals("A1", cleaned.getJSONObject(0).getString("marks_id"))
+        assertEquals("B1", cleaned.getJSONObject(1).getString("marks_id"))
+    }
 }

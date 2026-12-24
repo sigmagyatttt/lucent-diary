@@ -486,4 +486,31 @@ class ScheduleRepositoryTest {
         assertEquals("Физика\n7-9", decoded[0].title)
         assertEquals("218", decoded[0].room)
     }
+
+    @Test
+    fun widgetRing_showsHoursAndMinutesBeforeSchoolAndAfterSchool() {
+        // 11:54 в четверг до 14:00 (2ч 06м = 126 мин)
+        val beforeSchool = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 3, 11, 54))
+        assertEquals("До уроков", beforeSchool.mainTitle)
+        assertEquals("2ч\n6м", beforeSchool.ringText)
+        assertTrue(beforeSchool.isActive)
+        assertTrue(beforeSchool.needsMinuteTicks)
+
+        // Ровно 2 часа -> «2ч» без лишних «0м»
+        val exactTwoHours = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 3, 12, 0))
+        assertEquals("2ч", exactTwoHours.ringText)
+        assertTrue(exactTwoHours.needsMinuteTicks)
+
+        // После уроков: вторник 21:00 -> среда 13:45 (16ч 45м)
+        val evening = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 1, 21, 0))
+        assertEquals("Уроки всё", evening.mainTitle)
+        assertEquals("16ч\n45м", evening.ringText)
+        assertFalse(evening.isActive)
+        assertTrue(evening.needsMinuteTicks)
+
+        // Выходные (>= 48ч): «2д» и почасовое обновление для экономии заряда
+        val weekend = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 5, 14, 0))
+        assertEquals("2д", weekend.ringText)
+        assertFalse(weekend.needsMinuteTicks)
+    }
 }

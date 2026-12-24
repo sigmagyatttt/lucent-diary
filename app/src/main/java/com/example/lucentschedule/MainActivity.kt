@@ -22,6 +22,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
 import android.transition.TransitionManager
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -488,7 +489,6 @@ class MainActivity : AppCompatActivity() {
     private fun renderAll(animateContent: Boolean = false): WidgetUiState {
         val cache = loadCacheIfLoggedIn()
         renderHeader()
-        renderWidgetThemePills()
         renderMySchoolCard()
         renderSectionTabs(cache)
         renderActiveSection(cache, animate = animateContent)
@@ -506,48 +506,6 @@ class MainActivity : AppCompatActivity() {
 
             profile != null && profile.name.isNotEmpty() -> profile.name
             else -> "Lucent Дневник"
-        }
-    }
-
-    private fun renderWidgetThemePills() {
-        val container = findViewById<LinearLayout>(R.id.widget_theme_container)
-        container.removeAllViews()
-        val dp = resources.displayMetrics.density
-        val current = WidgetThemePrefs.getMode(applicationContext)
-
-        WidgetStyleMode.entries.forEachIndexed { idx, mode ->
-            val selected = mode == current
-            val pill = TextView(this).apply {
-                text = mode.label
-                typeface = Typeface.MONOSPACE
-                textSize = 10.5f
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER
-                minHeight = (38 * dp).toInt()
-                setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
-                isClickable = true
-                isFocusable = true
-                setTextColor(if (selected) Color.WHITE else Color.parseColor("#8CE6EAF0"))
-                setBackgroundResource(
-                    if (selected) R.drawable.bg_lucent_segment_active else R.drawable.bg_lucent_segment_idle
-                )
-                layoutParams = LinearLayout.LayoutParams(
-                    0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
-                ).apply {
-                    if (idx > 0) marginStart = (4 * dp).toInt()
-                }
-                setOnClickListener { view ->
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    WidgetThemePrefs.setMode(applicationContext, mode)
-                    ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
-                    renderWidgetThemePills()
-                    bindWidgetPreview()
-                }
-            }
-            container.addView(pill)
         }
     }
 
@@ -2422,7 +2380,6 @@ class MainActivity : AppCompatActivity() {
         val rows = LucentSheets.buildWidgetStyleRows(WidgetThemePrefs.getMode(applicationContext)) { mode ->
             WidgetThemePrefs.setMode(applicationContext, mode)
             ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
-            renderWidgetThemePills()
             bindWidgetPreview()
         }
         LucentSheets.showActionList(
@@ -2629,6 +2586,7 @@ class MainActivity : AppCompatActivity() {
         chrono.visibility = View.GONE
         chrono.base = SystemClock.elapsedRealtime()
         tvRing.visibility = View.VISIBLE
+        tvRing.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (state.ringText.contains('\n')) 10.5f else 14f)
         tvRing.text = state.ringText
         tvRing.setTextColor(palette.primaryText)
 

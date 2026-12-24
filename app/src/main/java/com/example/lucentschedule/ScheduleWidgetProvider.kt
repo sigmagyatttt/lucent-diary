@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import com.example.lucentschedule.myschool.MySchoolAutoSync
@@ -24,7 +25,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
         val state = ScheduleOverridesStore.getCurrentState(context)
-        ScheduleWidgetCoordinator.scheduleNextTick(context, state.remainingMillis, state.isActive)
+        ScheduleWidgetCoordinator.scheduleNextTick(context, state.remainingMillis, state.needsMinuteTicks)
     }
 
     override fun onUpdate(
@@ -48,7 +49,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 ringBitmap
             )
         }
-        ScheduleWidgetCoordinator.scheduleNextTick(appContext, state.remainingMillis, state.isActive)
+        ScheduleWidgetCoordinator.scheduleNextTick(appContext, state.remainingMillis, state.needsMinuteTicks)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -145,7 +146,7 @@ object ScheduleWidgetCoordinator {
         for (id in ids) {
             updateWidget(appContext, manager, id, state, palette, styleMode, ringBitmap)
         }
-        scheduleNextTick(appContext, state.remainingMillis, state.isActive)
+        scheduleNextTick(appContext, state.remainingMillis, state.needsMinuteTicks)
     }
 
     fun updateWidget(
@@ -196,6 +197,8 @@ object ScheduleWidgetCoordinator {
             views.setChronometer(R.id.chrono_ring_value, SystemClock.elapsedRealtime(), null, false)
             views.setViewVisibility(R.id.chrono_ring_value, View.GONE)
             views.setViewVisibility(R.id.tv_ring_value, View.VISIBLE)
+            val ringSizeSp = if (state.ringText.contains('\n')) 10.5f else 14f
+            views.setTextViewTextSize(R.id.tv_ring_value, TypedValue.COMPLEX_UNIT_SP, ringSizeSp)
             views.setTextViewText(R.id.tv_ring_value, state.ringText)
         }
 

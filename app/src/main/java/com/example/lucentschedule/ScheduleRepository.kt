@@ -62,7 +62,8 @@ data class WidgetUiState(
     val nextSummary: String,
     val isActive: Boolean,
     val secondsRemaining: Long? = null,
-    val remainingMillis: Long? = null
+    val remainingMillis: Long? = null,
+    val needsMinuteTicks: Boolean = isActive
 )
 
 object ScheduleRepository {
@@ -344,15 +345,19 @@ object ScheduleRepository {
                     val prevLesson = todayLessons[nextIndex - 1]
                     computeProgressPercent(now, LocalDateTime.of(today, prevLesson.end), targetDt)
                 }
-            } else if (isBeforeSchool && minutesLeft > 99) {
-                ringText = "${minutesLeft / 60}ч"
+            } else if (isBeforeSchool && minutesLeft >= 60L) {
+                ringText = formatHoursMinutesRing(minutesLeft)
                 ringProgress = 0
             } else if (isBeforeSchool) {
                 ringText = minutesLeft.toString()
                 ringProgress = (((60L - minutesLeft.coerceAtMost(60L)) * 100L) / 60L).toInt()
             } else {
                 val prevLesson = todayLessons[nextIndex - 1]
-                ringText = minutesLeft.toString()
+                ringText = if (minutesLeft >= 60L) {
+                    formatHoursMinutesRing(minutesLeft)
+                } else {
+                    minutesLeft.toString()
+                }
                 ringProgress = computeProgressPercent(now, LocalDateTime.of(today, prevLesson.end), targetDt)
             }
 
@@ -381,7 +386,7 @@ object ScheduleRepository {
             val hours = totalMinutes / 60
             val ringText = when {
                 hours >= 48 -> "${hours / 24}д"
-                hours >= 1 -> "${hours}ч"
+                hours >= 1 -> formatHoursMinutesRing(totalMinutes)
                 else -> "${totalMinutes}м"
             }
             val nextDayShort = shortDayName(nextDate.dayOfWeek)
@@ -397,7 +402,8 @@ object ScheduleRepository {
                 nextLabel = "Далее ($nextDayShort):",
                 nextSummary = formatLessonSummary(firstLesson),
                 isActive = false,
-                secondsRemaining = null
+                secondsRemaining = null,
+                needsMinuteTicks = hours < 48
             )
         }
 
@@ -412,6 +418,17 @@ object ScheduleRepository {
             nextSummary = emptyNextSummary,
             isActive = false
         )
+    }
+
+    internal fun formatHoursMinutesRing(totalMinutes: Long): String {
+        val safe = totalMinutes.coerceAtLeast(1L)
+        val hours = safe / 60L
+        val mins = safe % 60L
+        return when {
+            hours <= 0L -> "${mins}м"
+            mins == 0L -> "${hours}ч"
+            else -> "${hours}ч\n${mins}м"
+        }
     }
 
     internal fun formatWidgetRoomPrefix(room: String): String {

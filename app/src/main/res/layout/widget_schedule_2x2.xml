@@ -100,7 +100,9 @@
                 android:fontFamily="sans-serif-medium"
                 android:fontFeatureSettings="tnum"
                 android:gravity="center"
-                android:maxLines="1"
+                android:includeFontPadding="false"
+                android:lineSpacingMultiplier="0.90"
+                android:maxLines="2"
                 android:text="12"
                 android:textColor="@color/lucent_widget_text_primary"
                 android:textSize="14sp" />

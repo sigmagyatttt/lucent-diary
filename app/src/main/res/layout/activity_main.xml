@@ -218,12 +218,12 @@
             </FrameLayout>
         </LinearLayout>
 
-        <!-- Сегментированный переключатель стиля виджета (концентрический лоток) -->
+        <!-- Главные вкладки разделов: Расписание / Оценки / ДЗ (сегментированный лоток) -->
         <LinearLayout
-            android:id="@+id/widget_theme_container"
+            android:id="@+id/section_tabs_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:background="@drawable/bg_lucent_tray"
             android:orientation="horizontal"
             android:padding="5dp" />
@@ -367,22 +367,12 @@
             android:textSize="10.5sp"
             android:visibility="gone" />
 
-        <!-- Главные вкладки разделов: Расписание / Оценки / ДЗ (сегментированный лоток) -->
-        <LinearLayout
-            android:id="@+id/section_tabs_container"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/bg_lucent_tray"
-            android:orientation="horizontal"
-            android:padding="5dp" />
-
         <!-- ===== РАЗДЕЛ 1: РАСПИСАНИЕ ===== -->
         <LinearLayout
             android:id="@+id/section_schedule"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical">

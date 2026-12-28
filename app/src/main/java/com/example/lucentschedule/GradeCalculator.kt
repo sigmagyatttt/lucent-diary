@@ -109,7 +109,7 @@ object GradeCalculator {
             n++
             if (n > 999) return null
         }
-        return n
+        return if (n > 999) null else n
     }
 
     /**

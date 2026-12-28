@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -155,6 +156,7 @@ class MySchoolLoginActivity : AppCompatActivity() {
             textSize = 11.5f
             setTextColor(Color.parseColor("#8CE6EAF0"))
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
         titleCol.addView(tvTitle)
         titleCol.addView(tvRegion)
@@ -330,6 +332,9 @@ class MySchoolLoginActivity : AppCompatActivity() {
         if (authDone || authInFlight) return true
 
         if (region.isEpgu) {
+            if (!uri.toString().startsWith(MySchoolEpguClient.REDIRECT_SCHEME_URI, ignoreCase = true)) {
+                return true
+            }
             val pend = pendingEpgu ?: return true
             authInFlight = true
             statusView.text = "Получаю доступ к дневнику…"
@@ -437,7 +442,7 @@ class MySchoolLoginActivity : AppCompatActivity() {
     private fun finishWithSession(token: String, refreshToken: String?, profileIdHint: String?) {
         if (authDone) return
         authDone = true
-        store.saveSession(token, refreshToken, profileIdHint)
+        store.saveSession(token, refreshToken, profileIdHint, isNewLogin = true)
         clearBrowserData(webView)
         setResult(RESULT_OK)
         finish()

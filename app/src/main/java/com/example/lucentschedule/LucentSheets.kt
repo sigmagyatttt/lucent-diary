@@ -136,24 +136,26 @@ object LucentSheets {
                     if (addStartGap) marginStart = (10 * dp).toInt()
                 }
                 addView(makeFieldLabel(context, label, dp, topMarginDp = 0))
-                val row = FrameLayout(context).apply {
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setAddStatesFromChildren(true)
+                    setBackgroundResource(R.drawable.bg_lucent_input)
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     )
                 }
+                editText.background = null
                 editText.setPadding(
                     (14 * dp).toInt(),
                     (12 * dp).toInt(),
-                    (46 * dp).toInt(),
+                    (4 * dp).toInt(),
                     (12 * dp).toInt()
                 )
                 row.addView(
                     editText,
-                    FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.WRAP_CONTENT
-                    )
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 )
                 val pickBtn = ImageView(context).apply {
                     setImageResource(R.drawable.ic_clock)
@@ -163,10 +165,9 @@ object LucentSheets {
                     isClickable = true
                     isFocusable = true
                     setPadding((11 * dp).toInt(), (11 * dp).toInt(), (11 * dp).toInt(), (11 * dp).toInt())
-                    layoutParams = FrameLayout.LayoutParams(
+                    layoutParams = LinearLayout.LayoutParams(
                         (44 * dp).toInt(),
-                        (44 * dp).toInt(),
-                        Gravity.END or Gravity.CENTER_VERTICAL
+                        (44 * dp).toInt()
                     ).apply {
                         marginEnd = (2 * dp).toInt()
                     }
@@ -365,7 +366,7 @@ object LucentSheets {
             if (row.selected) {
                 card.addView(ImageView(context).apply {
                     setImageResource(R.drawable.ic_check_circle)
-                    setColorFilter(Color.parseColor("#FFE04E3A"))
+                    setColorFilter(Color.parseColor("#FFFF6B5B"))
                     layoutParams = LinearLayout.LayoutParams((20 * dp).toInt(), (20 * dp).toInt()).apply {
                         marginStart = (10 * dp).toInt()
                     }
@@ -389,7 +390,6 @@ object LucentSheets {
         markPillFactory: (value: String, weight: Int) -> TextView,
         avgColor: Int,
         avgColorProvider: (Double) -> Int = { avgColor },
-        openCalculatorFirst: Boolean = false,
         registerDialog: (Dialog) -> Unit
     ) {
         val dp = context.resources.displayMetrics.density
@@ -410,13 +410,13 @@ object LucentSheets {
 
         val currentPeriodMarks = subj.marks.ifEmpty { subj.allMarks }
         val allEntries = subj.allMarks.ifEmpty { subj.marks }.sortedByDescending { it.date }
-        var showCalculator = openCalculatorFirst
+        var showCalculator = false
 
         // Сегментированный переключатель: ОЦЕНКИ | КАЛЬКУЛЯТОР
         val modeTray = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundResource(R.drawable.bg_lucent_tray)
-            setPadding((4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
+            setPadding((5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -432,7 +432,7 @@ object LucentSheets {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
-            minHeight = (38 * dp).toInt()
+            minHeight = (44 * dp).toInt()
             setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
             isClickable = true
             isFocusable = true
@@ -445,7 +445,7 @@ object LucentSheets {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
-            minHeight = (38 * dp).toInt()
+            minHeight = (44 * dp).toInt()
             setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
             isClickable = true
             isFocusable = true
@@ -546,7 +546,10 @@ object LucentSheets {
             historyList.visibility = if (showCalculator) View.GONE else View.VISIBLE
             calcPanel.visibility = if (showCalculator) View.VISIBLE else View.GONE
             if (animate) {
-                LucentMotion.animateSectionReveal(if (showCalculator) calcPanel else historyList)
+                LucentMotion.animateContentSwap(
+                    if (showCalculator) calcPanel else historyList,
+                    direction = if (showCalculator) 1 else -1
+                )
             }
         }
 
@@ -567,7 +570,7 @@ object LucentSheets {
         applyMode(animate = false)
 
         val maxHeight = (context.resources.displayMetrics.heightPixels * 0.62f).toInt()
-        val scroll = ScrollView(context).apply {
+        val scroll = MaxHeightScrollView(context, maxHeight).apply {
             isVerticalScrollBarEnabled = false
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -576,11 +579,6 @@ object LucentSheets {
             addView(contentRoot)
         }
         body.addView(scroll)
-        scroll.post {
-            if (scroll.height > maxHeight) {
-                scroll.layoutParams = scroll.layoutParams.apply { height = maxHeight }
-            }
-        }
         attachAndShow(sheet, body, registerDialog)
     }
 
@@ -693,7 +691,7 @@ object LucentSheets {
         val targetTray = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundResource(R.drawable.bg_lucent_tray)
-            setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
+            setPadding((5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt())
         }
         val targetButtons = LinkedHashMap<Int, TextView>()
         listOf(4, 5).forEachIndexed { idx, grade ->
@@ -703,7 +701,7 @@ object LucentSheets {
                 textSize = 10f
                 maxLines = 1
                 gravity = Gravity.CENTER
-                minHeight = (34 * dp).toInt()
+                minHeight = (44 * dp).toInt()
                 setPadding((11 * dp).toInt(), 0, (11 * dp).toInt(), 0)
                 isClickable = true
                 isFocusable = true
@@ -728,7 +726,7 @@ object LucentSheets {
         val thrTray = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundResource(R.drawable.bg_lucent_tray)
-            setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
+            setPadding((5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt())
         }
         val thresholds = listOf(0.50 to ",50", 0.60 to ",60", 0.65 to ",65")
         val thrButtons = LinkedHashMap<Double, TextView>()
@@ -740,7 +738,7 @@ object LucentSheets {
                 textSize = 10f
                 maxLines = 1
                 gravity = Gravity.CENTER
-                minHeight = (34 * dp).toInt()
+                minHeight = (44 * dp).toInt()
                 setPadding((9 * dp).toInt(), 0, (9 * dp).toInt(), 0)
                 isClickable = true
                 isFocusable = true
@@ -781,7 +779,7 @@ object LucentSheets {
         val weightTray = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundResource(R.drawable.bg_lucent_tray)
-            setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
+            setPadding((5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt())
         }
         val weightButtons = LinkedHashMap<Int, TextView>()
         listOf(1, 2, 3).forEachIndexed { idx, w ->
@@ -790,7 +788,7 @@ object LucentSheets {
                 typeface = Typeface.MONOSPACE
                 textSize = 10f
                 gravity = Gravity.CENTER
-                minHeight = (32 * dp).toInt()
+                minHeight = (44 * dp).toInt()
                 setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
                 isClickable = true
                 isFocusable = true
@@ -844,8 +842,8 @@ object LucentSheets {
             isClickable = true
             isFocusable = true
             gravity = Gravity.CENTER
-            minHeight = (34 * dp).toInt()
-            setPadding((10 * dp).toInt(), 0, (10 * dp).toInt(), 0)
+            minHeight = (44 * dp).toInt()
+            setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
         }
         LucentMotion.attachPressScale(btnClearSim)
         simHeaderRow.addView(tvSimHeader)
@@ -862,7 +860,12 @@ object LucentSheets {
         simScroll.addView(simPillsRow)
         simSection.addView(simScroll)
 
-        fun refreshCalculatorUi() {
+        var displayedAvg = initialSummary.projectedAverage
+        var displayedColor = if (initialSummary.totalWeight > 0) avgColorProvider(displayedAvg) else Color.WHITE
+        var prevReached = false
+        var initialized = false
+
+        fun refreshCalculatorSummary() {
             val summary = GradeCalculator.evaluate(baseMarks, simulated)
             tvCalcEyebrow.text = if (simulated.isEmpty()) {
                 "ТЕКУЩИЙ СРЕДНИЙ БАЛЛ"
@@ -875,10 +878,23 @@ object LucentSheets {
                 val baseText = MySchoolFormatters.formatAvg(summary.baseAverage)
                 "Было $baseText (${summary.baseCount}) + ${simulated.size} в прогнозе"
             }
-            tvProjectedAvg.text = MySchoolFormatters.formatAvg(summary.projectedAverage)
-            tvProjectedAvg.setTextColor(
-                if (summary.totalWeight > 0) avgColorProvider(summary.projectedAverage) else Color.WHITE
-            )
+            val nextAvg = summary.projectedAverage
+            val nextColor = if (summary.totalWeight > 0) avgColorProvider(nextAvg) else Color.WHITE
+            if (!initialized) {
+                tvProjectedAvg.text = MySchoolFormatters.formatAvg(nextAvg)
+                tvProjectedAvg.setTextColor(nextColor)
+            } else {
+                LucentMotion.animateRollingAverage(
+                    textView = tvProjectedAvg,
+                    fromAvg = displayedAvg,
+                    toAvg = nextAvg,
+                    fromColor = displayedColor,
+                    toColor = nextColor,
+                    formatter = { MySchoolFormatters.formatAvg(it) }
+                )
+            }
+            displayedAvg = nextAvg
+            displayedColor = nextColor
 
             val delta = summary.delta
             if (simulated.isNotEmpty() && summary.baseCount > 0 && kotlin.math.abs(delta) >= 0.005) {
@@ -886,7 +902,7 @@ object LucentSheets {
                 val absFmt = MySchoolFormatters.formatAvg(kotlin.math.abs(delta))
                 tvDelta.text = "$sign$absFmt"
                 tvDelta.setTextColor(
-                    if (delta > 0) Color.parseColor("#FF34C759") else Color.parseColor("#FFE04E3A")
+                    if (delta > 0) Color.parseColor("#FF34C759") else Color.parseColor("#FFFF6B5B")
                 )
                 tvDelta.visibility = View.VISIBLE
             } else {
@@ -900,6 +916,18 @@ object LucentSheets {
             tvGoalHint.setTextColor(
                 if (reached) Color.parseColor("#FF34C759") else Color.parseColor("#D9E6EAF0")
             )
+            if (initialized && reached && !prevReached && LucentMotion.isMotionEnabled) {
+                tvGoalHint.animate().cancel()
+                tvGoalHint.scaleX = 0.985f
+                tvGoalHint.scaleY = 0.985f
+                tvGoalHint.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(180L)
+                    .setInterpolator(LucentMotion.EASE_OUT_UI)
+                    .start()
+            }
+            prevReached = reached
 
             targetButtons.forEach { (grade, btn) ->
                 val active = grade == targetGrade
@@ -923,34 +951,40 @@ object LucentSheets {
                 btn.setTextColor(if (active) Color.WHITE else Color.parseColor("#8CE6EAF0"))
             }
 
-            simPillsRow.removeAllViews()
-            if (simulated.isEmpty()) {
-                simSection.visibility = View.GONE
-            } else {
-                simSection.visibility = View.VISIBLE
-                simulated.forEachIndexed { idx, sim ->
-                    val pill = markPillFactory(sim.value.toString(), sim.weight).apply {
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener { v ->
-                            v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            if (idx in simulated.indices) {
-                                simulated.removeAt(idx)
-                                refreshCalculatorUi()
-                            }
-                        }
+            simSection.visibility = if (simulated.isEmpty()) View.GONE else View.VISIBLE
+            initialized = true
+        }
+
+        fun appendSimulatedPill(sim: GradeCalculator.SimulatedMark) {
+            var removing = false
+            val pill = markPillFactory(sim.value.toString(), sim.weight).apply {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { v ->
+                    if (removing) return@setOnClickListener
+                    removing = true
+                    v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    val idx = simulated.indexOfFirst { it === sim }
+                    if (idx >= 0) {
+                        simulated.removeAt(idx)
+                        refreshCalculatorSummary()
                     }
-                    LucentMotion.attachPressScale(pill)
-                    simPillsRow.addView(pill)
+                    LucentMotion.animatePillExit(v) {
+                        simPillsRow.removeView(v)
+                    }
                 }
             }
+            LucentMotion.attachPressScale(pill)
+            simPillsRow.addView(pill)
+            LucentMotion.animatePillEnter(pill)
+            simScroll.post { simScroll.fullScroll(View.FOCUS_RIGHT) }
         }
 
         targetButtons.forEach { (grade, btn) ->
             btn.setOnClickListener { v ->
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 targetGrade = grade
-                refreshCalculatorUi()
+                refreshCalculatorSummary()
             }
         }
         thrButtons.forEach { (off, btn) ->
@@ -958,27 +992,28 @@ object LucentSheets {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 thresholdOffset = off
                 prefs.edit().putFloat("threshold_offset", off.toFloat()).apply()
-                refreshCalculatorUi()
+                refreshCalculatorSummary()
             }
         }
         weightButtons.forEach { (w, btn) ->
             btn.setOnClickListener { v ->
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 selectedWeight = w
-                refreshCalculatorUi()
+                refreshCalculatorSummary()
             }
         }
         btnClearSim.setOnClickListener { v ->
             v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             simulated.clear()
-            refreshCalculatorUi()
+            simPillsRow.removeAllViews()
+            refreshCalculatorSummary()
         }
 
         val gradeDefs = listOf(
             5 to Color.parseColor("#FF34C759"),
             4 to Color.parseColor("#FF4DA3FF"),
             3 to Color.parseColor("#FFFFB340"),
-            2 to Color.parseColor("#FFE04E3A")
+            2 to Color.parseColor("#FFFF6B5B")
         )
         gradeDefs.forEachIndexed { idx, (grade, color) ->
             val bg = GradientDrawable().apply {
@@ -1007,8 +1042,10 @@ object LucentSheets {
                 setOnClickListener { v ->
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     if (simulated.size < 30) {
-                        simulated.add(GradeCalculator.SimulatedMark(grade, selectedWeight))
-                        refreshCalculatorUi()
+                        val sim = GradeCalculator.SimulatedMark(grade, selectedWeight)
+                        simulated.add(sim)
+                        refreshCalculatorSummary()
+                        appendSimulatedPill(sim)
                     }
                 }
             }
@@ -1018,7 +1055,7 @@ object LucentSheets {
         panel.addView(addRow)
         panel.addView(simSection)
 
-        refreshCalculatorUi()
+        refreshCalculatorSummary()
         return panel
     }
 
@@ -1044,11 +1081,17 @@ object LucentSheets {
             title = release.title.ifBlank { "Обновление ${release.tagName}" },
             trailingBadge = sizeBadge,
             trailingBadgeColor = Color.parseColor("#FF34C759"),
+            accentEyebrow = true,
             onClose = { sheet.dismiss() }
         )
 
+        val contentCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         val notesText = release.changelog.ifBlank { "Новые улучшения и исправления ошибок." }
-        val notesScroll = ScrollView(context).apply {
+        val maxNotesHeight = (220 * dp).toInt()
+        val notesScroll = MaxHeightScrollView(context, maxNotesHeight).apply {
             setBackgroundResource(R.drawable.bg_lucent_tray)
             setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
             layoutParams = LinearLayout.LayoutParams(
@@ -1062,13 +1105,7 @@ object LucentSheets {
                 setTextColor(Color.parseColor("#D9E6EAF0"))
             })
         }
-        val maxNotesHeight = (220 * dp).toInt()
-        body.addView(notesScroll)
-        notesScroll.post {
-            if (notesScroll.height > maxNotesHeight) {
-                notesScroll.layoutParams = notesScroll.layoutParams.apply { height = maxNotesHeight }
-            }
-        }
+        contentCol.addView(notesScroll)
 
         val progressBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1083,10 +1120,11 @@ object LucentSheets {
         val tvProgressLabel = TextView(context).apply {
             text = "Подготовка загрузки…"
             typeface = Typeface.MONOSPACE
+            fontFeatureSettings = "tnum"
             textSize = 10.5f
             setTextColor(Color.parseColor("#B3E6EAF0"))
         }
-        // Кастомный плавный трек + заполнение в стиле Nothing Red
+        // Кастомный GPU-трек прогресса (scaleX вместо width layout thrashing)
         val barTrack = FrameLayout(context).apply {
             background = GradientDrawable().apply {
                 cornerRadius = 999f * dp
@@ -1104,12 +1142,17 @@ object LucentSheets {
                 cornerRadius = 999f * dp
                 setColor(Color.parseColor("#FFE04E3A"))
             }
-            layoutParams = FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.MATCH_PARENT)
+            pivotX = 0f
+            scaleX = 0f
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         }
         barTrack.addView(barFill)
         progressBox.addView(tvProgressLabel)
         progressBox.addView(barTrack)
-        body.addView(progressBox)
+        contentCol.addView(progressBox)
 
         var downloadedApk: File? = null
         var downloading = false
@@ -1127,20 +1170,16 @@ object LucentSheets {
         fun updateProgressBar(pct: Int, downloaded: Long, total: Long) {
             progressBox.visibility = View.VISIBLE
             val safePct = pct.coerceIn(0, 100)
+            val dlLabel = AppUpdater.formatBytes(downloaded).ifEmpty { "0,00 МБ" }
             val detail = if (total > 0L) {
-                "Загрузка APK: $safePct% (${AppUpdater.formatBytes(downloaded)} / ${AppUpdater.formatBytes(total)})"
+                "Загрузка APK: $safePct% ($dlLabel / ${AppUpdater.formatBytes(total)})"
             } else {
-                "Загрузка APK: ${AppUpdater.formatBytes(downloaded)}"
+                "Загрузка APK: $dlLabel"
             }
             tvProgressLabel.text = detail
             tvProgressLabel.setTextColor(Color.parseColor("#B3E6EAF0"))
-            barTrack.post {
-                val trackW = barTrack.width
-                if (trackW > 0) {
-                    val fillW = if (pct < 0) (trackW * 0.35f).toInt() else ((trackW * safePct) / 100)
-                    barFill.layoutParams = barFill.layoutParams.apply { width = fillW }
-                }
-            }
+            val fraction = if (pct < 0) 0.35f else safePct / 100f
+            LucentMotion.animateScaleXProgress(barFill, fraction)
         }
 
         btnPrimary.setOnClickListener { v ->
@@ -1173,6 +1212,7 @@ object LucentSheets {
                     btnPrimary.alpha = 1f
                     result.onSuccess { apkFile ->
                         downloadedApk = apkFile
+                        LucentMotion.animateScaleXProgress(barFill, 1f)
                         btnPrimary.text = "УСТАНОВИТЬ APK"
                         tvProgressLabel.text = "Готово — запускаю установщик Android"
                         tvProgressLabel.setTextColor(Color.parseColor("#FF34C759"))
@@ -1185,7 +1225,7 @@ object LucentSheets {
                 }
             )
         }
-        body.addView(btnPrimary)
+        contentCol.addView(btnPrimary)
 
         val btnGitHub = TextView(context).apply {
             text = "ОТКРЫТЬ РЕЛИЗ НА GITHUB"
@@ -1209,18 +1249,20 @@ object LucentSheets {
             }
         }
         LucentMotion.attachPressScale(btnGitHub)
-        body.addView(btnGitHub)
+        contentCol.addView(btnGitHub)
+
+        body.addView(ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(contentCol)
+        })
 
         attachAndShow(sheet, body) { dlg ->
             registerDialog(dlg)
             dlg.setOnCancelListener { activeCancel?.set(true) }
-            val prevDismiss = { activeCancel?.set(true) }
-            // Гарантируем отмену загрузки при любом закрытии шторки
-            sheet.setOnKeyListener { _, _, _ -> false }
             body.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) = Unit
                 override fun onViewDetachedFromWindow(v: View) {
-                    prevDismiss()
+                    activeCancel?.set(true)
                 }
             })
         }
@@ -1241,6 +1283,10 @@ object LucentSheets {
             onClose = { sheet.dismiss() }
         )
 
+        val contentCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         val logCard = ScrollView(context).apply {
             setBackgroundResource(R.drawable.bg_lucent_tray)
             setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
@@ -1257,7 +1303,7 @@ object LucentSheets {
                 setTextIsSelectable(true)
             })
         }
-        body.addView(logCard)
+        contentCol.addView(logCard)
 
         val btnCopy = makePrimaryButton(context, "СКОПИРОВАТЬ ЛОГ", dp) { v ->
             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -1273,7 +1319,11 @@ object LucentSheets {
                 topMargin = (14 * dp).toInt()
             }
         }
-        body.addView(btnCopy)
+        contentCol.addView(btnCopy)
+        body.addView(ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(contentCol)
+        })
         attachAndShow(sheet, body, registerDialog)
     }
 
@@ -1288,16 +1338,26 @@ object LucentSheets {
     ) {
         val dp = context.resources.displayMetrics.density
         val sheet = createBaseSheet(context)
-        val body = buildSheetContainer(context, eyebrow, title) { sheet.dismiss() }
+        val body = buildSheetContainer(
+            context = context,
+            eyebrow = eyebrow,
+            title = title,
+            accentEyebrow = true,
+            onClose = { sheet.dismiss() }
+        )
 
-        body.addView(TextView(context).apply {
+        val contentCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        contentCol.addView(TextView(context).apply {
             text = message
             textSize = 13.5f
             setLineSpacing(0f, 1.3f)
             setTextColor(Color.parseColor("#B3E6EAF0"))
         })
 
-        body.addView(
+        contentCol.addView(
             makePrimaryButton(context, confirmLabel, dp) { v ->
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 sheet.dismiss()
@@ -1334,7 +1394,11 @@ object LucentSheets {
             }
         }
         LucentMotion.attachPressScale(btnCancel)
-        body.addView(btnCancel)
+        contentCol.addView(btnCancel)
+        body.addView(ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(contentCol)
+        })
         attachAndShow(sheet, body, registerDialog)
     }
 
@@ -1372,6 +1436,18 @@ object LucentSheets {
         )
     }
 
+    private class MaxHeightScrollView(
+        context: Context,
+        private val maxHeightPx: Int
+    ) : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val mode = MeasureSpec.getMode(heightMeasureSpec)
+            val size = MeasureSpec.getSize(heightMeasureSpec)
+            val effectiveMax = if (mode == MeasureSpec.UNSPECIFIED) maxHeightPx else minOf(size, maxHeightPx)
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(effectiveMax, MeasureSpec.AT_MOST))
+        }
+    }
+
     private fun createBaseSheet(context: Context): BottomSheetDialog =
         BottomSheetDialog(context, R.style.Theme_LucentBottomSheet)
 
@@ -1381,6 +1457,7 @@ object LucentSheets {
         title: String,
         trailingBadge: String? = null,
         trailingBadgeColor: Int = Color.WHITE,
+        accentEyebrow: Boolean = false,
         onClose: () -> Unit
     ): LinearLayout {
         val dp = context.resources.displayMetrics.density
@@ -1427,7 +1504,7 @@ object LucentSheets {
             typeface = Typeface.MONOSPACE
             textSize = 10f
             letterSpacing = 0.10f
-            setTextColor(Color.parseColor("#FFE04E3A"))
+            setTextColor(Color.parseColor(if (accentEyebrow) "#FFFF6B5B" else "#8CE6EAF0"))
         })
         titleCol.addView(TextView(context).apply {
             text = title
@@ -1445,7 +1522,7 @@ object LucentSheets {
                 text = trailingBadge
                 typeface = Typeface.MONOSPACE
                 fontFeatureSettings = "tnum"
-                textSize = 18f
+                textSize = if (trailingBadge.length > 5) 13f else 18f
                 maxLines = 1
                 setTextColor(trailingBadgeColor)
                 setPadding((10 * dp).toInt(), (6 * dp).toInt(), (10 * dp).toInt(), 0)
@@ -1460,8 +1537,8 @@ object LucentSheets {
             setBackgroundResource(R.drawable.bg_lucent_icon_btn_ripple)
             isClickable = true
             isFocusable = true
-            setPadding((10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt(), (10 * dp).toInt())
-            layoutParams = LinearLayout.LayoutParams((40 * dp).toInt(), (40 * dp).toInt()).apply {
+            setPadding((12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt())
+            layoutParams = LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()).apply {
                 topMargin = (2 * dp).toInt()
             }
             setOnClickListener { v ->
@@ -1498,6 +1575,7 @@ object LucentSheets {
                 behavior.state = BottomSheetBehavior.STATE_EXPANDED
                 behavior.skipCollapsed = true
             }
+            LucentMotion.animateSheetContentEntrance(content)
         }
         registerDialog(sheet)
         sheet.show()
@@ -1545,7 +1623,7 @@ object LucentSheets {
         if (monospace) typeface = Typeface.MONOSPACE
         minHeight = (50 * dp).toInt()
         setTextColor(Color.WHITE)
-        setHintTextColor(Color.parseColor("#5CE6EAF0"))
+        setHintTextColor(Color.parseColor("#8CE6EAF0"))
         setBackgroundResource(R.drawable.bg_lucent_input)
         setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
         layoutParams = LinearLayout.LayoutParams(

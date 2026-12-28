@@ -67,7 +67,7 @@ app/src/main/java/com/example/lucentschedule/
 ### Команды
 
 ```bash
-# Юнит-тесты (44 теста)
+# Юнит-тесты (48 тестов)
 ./gradlew testDebugUnitTest
 
 # Android Lint

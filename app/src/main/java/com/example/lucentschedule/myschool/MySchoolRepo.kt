@@ -6,7 +6,6 @@ import com.example.lucentschedule.ScheduleOverridesStore
 import com.example.lucentschedule.ScheduleRepository
 import com.example.lucentschedule.ScheduleWidgetProvider
 import com.example.lucentschedule.WidgetUiState
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.time.DayOfWeek
@@ -48,6 +47,7 @@ object MySchoolRepo {
     ): SyncResult {
         val appContext = context.applicationContext
         val store = MySchoolStore(appContext)
+        val epoch = store.sessionEpoch()
         val cache = store.cache()
         MySchoolHttp.clearLog()
         val source = MySchoolSource.of(store)
@@ -55,8 +55,9 @@ object MySchoolRepo {
 
         try {
             val profile = source.profile()
+            if (store.sessionEpoch() != epoch) return SyncResult()
             cache.put("profile", profile)
-            store.saveCache(cache)
+            store.saveCache(cache, expectedEpoch = epoch)
 
             val today = LocalDate.now()
             val currentMon = MySchoolFormatters.mondayOf(today)
@@ -73,8 +74,9 @@ object MySchoolRepo {
                 if (weekMonday != nextMon && today.dayOfWeek.value >= DayOfWeek.THURSDAY.value) {
                     runCatching { loadWeek(source, profile, cache, nextMon) }
                 }
+                if (store.sessionEpoch() != epoch) return SyncResult()
                 cache.put("updatedAt", System.currentTimeMillis())
-                store.saveCache(cache)
+                store.saveCache(cache, expectedEpoch = epoch)
                 ScheduleWidgetProvider.refreshAllWidgets(appContext)
                 onScheduleReady?.invoke()
             } catch (e: MySchoolHttpError) {
@@ -89,9 +91,11 @@ object MySchoolRepo {
 
             // 2) Домашние задания
             try {
-                cache.put("homework", source.homework(profile, today.minusDays(7), today.plusDays(21)))
+                val hw = source.homework(profile, today.minusDays(7), today.plusDays(21))
+                if (store.sessionEpoch() != epoch) return SyncResult()
+                cache.put("homework", hw)
                 cache.put("updatedAt", System.currentTimeMillis())
-                store.saveCache(cache)
+                store.saveCache(cache, expectedEpoch = epoch)
             } catch (e: MySchoolHttpError) {
                 if (e.code == 401 || e.code == 403) throw e
                 appendError(errors, "ДЗ", e)
@@ -104,9 +108,11 @@ object MySchoolRepo {
 
             // 3) Оценки
             try {
-                cache.put("marks", source.marks(profile))
+                val marks = source.marks(profile)
+                if (store.sessionEpoch() != epoch) return SyncResult()
+                cache.put("marks", marks)
                 cache.put("updatedAt", System.currentTimeMillis())
-                store.saveCache(cache)
+                store.saveCache(cache, expectedEpoch = epoch)
             } catch (e: MySchoolHttpError) {
                 if (e.code == 401 || e.code == 403) throw e
                 appendError(errors, "Оценки", e)
@@ -144,6 +150,7 @@ object MySchoolRepo {
 
     fun refreshWeek(context: Context, weekMonday: LocalDate): SyncResult {
         val store = MySchoolStore(context.applicationContext)
+        val epoch = store.sessionEpoch()
         val cache = store.cache()
         MySchoolHttp.clearLog()
         val source = MySchoolSource.of(store)
@@ -152,7 +159,8 @@ object MySchoolRepo {
                 cache.put("profile", it)
             }
             loadWeek(source, profile, cache, weekMonday)
-            store.saveCache(cache)
+            if (store.sessionEpoch() != epoch) return SyncResult()
+            store.saveCache(cache, expectedEpoch = epoch)
             store.saveDebugLog(MySchoolHttp.debugLog())
             SyncResult()
         } catch (e: MySchoolHttpError) {
@@ -366,7 +374,7 @@ object MySchoolRepo {
         if (na.isEmpty() || nb.isEmpty()) return false
         val ca = MySchoolFormatters.canonicalSubjectKey(na)
         val cb = MySchoolFormatters.canonicalSubjectKey(nb)
-        if (ca != null && cb != null) return ca == cb
+        if (ca != null || cb != null) return ca == cb
         if (na == nb || na.contains(nb) || nb.contains(na)) return true
         return MySchoolFormatters.subjectMergeKey(na) == MySchoolFormatters.subjectMergeKey(nb)
     }

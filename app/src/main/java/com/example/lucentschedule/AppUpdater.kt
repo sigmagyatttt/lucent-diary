@@ -8,14 +8,15 @@ import android.os.Build
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.ZipFile
 
 data class UpdateRelease(
     val tagName: String,
@@ -153,20 +154,7 @@ object AppUpdater {
             try {
                 code = conn.responseCode
                 val stream = if (code >= 400) conn.errorStream else conn.inputStream
-                body = if (stream != null) {
-                    stream.use { input ->
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        while (true) {
-                            val r = input.read(buf)
-                            if (r <= 0) break
-                            out.write(buf, 0, r)
-                        }
-                        out.toString("UTF-8")
-                    }
-                } else {
-                    ""
-                }
+                body = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
             } finally {
                 conn.disconnect()
             }
@@ -303,7 +291,11 @@ object AppUpdater {
                 }
             }
 
-            if (downloaded < 1024L || !looksLikeApkZip(tmp)) {
+            if (contentLength > 0L && downloaded != contentLength) {
+                tmp.delete()
+                throw IOException("Загрузка оборвалась раньше конца (${formatBytes(downloaded)} из ${formatBytes(contentLength)})")
+            }
+            if (downloaded < 1024L || !looksLikeValidApk(tmp)) {
                 tmp.delete()
                 throw IOException("Скачанный файл повреждён или не является APK")
             }
@@ -430,17 +422,11 @@ object AppUpdater {
         return ParsedVersion(major, minor, patch, stageRank, digits)
     }
 
-    private fun looksLikeApkZip(file: File): Boolean {
+    private fun looksLikeValidApk(file: File): Boolean {
         if (!file.exists() || file.length() < 4) return false
         return runCatching {
-            file.inputStream().use { input ->
-                val header = ByteArray(4)
-                val read = input.read(header)
-                read == 4 &&
-                    header[0] == 0x50.toByte() &&
-                    header[1] == 0x4B.toByte() &&
-                    header[2] == 0x03.toByte() &&
-                    header[3] == 0x04.toByte()
+            ZipFile(file).use { zip ->
+                zip.getEntry("AndroidManifest.xml") != null
             }
         }.getOrDefault(false)
     }

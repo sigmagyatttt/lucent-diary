@@ -21,7 +21,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.text.TextUtils
-import android.transition.TransitionManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -43,6 +42,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.TextViewCompat
 import com.example.lucentschedule.myschool.DisplayLesson
 import com.example.lucentschedule.myschool.HomeworkItem
 import com.example.lucentschedule.myschool.LessonSource
@@ -96,10 +96,13 @@ class MainActivity : AppCompatActivity() {
     private var isSyncing: Boolean = false
     private var lastSyncStatusLine: String? = null
     private var sessionExpiredBanner: Boolean = false
+    private var lastAttemptedWeekMonday: LocalDate? = null
 
     private var activeToast: Toast? = null
     private val managedDialogs = mutableListOf<Dialog>()
     private var activeLongPressRunnable: Runnable? = null
+    private var mySchoolDotDrawable: GradientDrawable? = null
+    private var openHwTabView: TextView? = null
 
     private var lastRingProgress: Int = -1
     private var lastRingActive: Boolean? = null
@@ -214,10 +217,11 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         val extraTab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
         if (extraTab in TAB_SCHEDULE..TAB_HOMEWORK) {
+            val prevTab = selectedTab
             selectedTab = extraTab
             val cache = loadCacheIfLoggedIn()
             renderSectionTabs(cache)
-            renderActiveSection(cache, animate = true)
+            renderActiveSection(cache, animate = true, direction = extraTab - prevTab)
         }
     }
 
@@ -265,6 +269,8 @@ class MainActivity : AppCompatActivity() {
         activeLongPressRunnable?.let { uiHandler.removeCallbacks(it) }
         activeLongPressRunnable = null
         findViewById<ImageView?>(R.id.iv_refresh_icon)?.let { LucentMotion.setSyncSpin(it, false) }
+        findViewById<View?>(R.id.view_myschool_dot)?.let { LucentMotion.setPulseDot(it, false) }
+        cancelContainerAnimations(findViewById(R.id.lessons_container))
         findViewById<FrameLayout?>(R.id.preview_widget_host)
             ?.findViewById<Chronometer?>(R.id.chrono_ring_value)
             ?.stop()
@@ -279,6 +285,10 @@ class MainActivity : AppCompatActivity() {
         activeToast?.cancel()
         activeToast = null
         findViewById<ImageView?>(R.id.iv_refresh_icon)?.let { LucentMotion.setSyncSpin(it, false) }
+        findViewById<View?>(R.id.view_myschool_dot)?.let { LucentMotion.setPulseDot(it, false) }
+        cancelContainerAnimations(findViewById(R.id.lessons_container))
+        mySchoolDotDrawable = null
+        openHwTabView = null
         lastRingProgress = -1
         lastRingActive = null
         lastRingAccent = 0
@@ -287,6 +297,13 @@ class MainActivity : AppCompatActivity() {
             ?.findViewById<ImageView?>(R.id.iv_ring)
             ?.setImageDrawable(null)
         super.onDestroy()
+    }
+
+    private fun cancelContainerAnimations(container: LinearLayout?) {
+        container ?: return
+        for (i in 0 until container.childCount) {
+            container.getChildAt(i)?.animate()?.cancel()
+        }
     }
 
     private fun setupListeners() {
@@ -316,7 +333,7 @@ class MainActivity : AppCompatActivity() {
         btnRefresh.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
-            bindWidgetPreview()
+            bindWidgetPreview(animateSettle = true)
             if (store.isLoggedIn()) {
                 triggerFullSync(userInitiated = true)
             } else {
@@ -329,7 +346,7 @@ class MainActivity : AppCompatActivity() {
         previewHost.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
-            bindWidgetPreview()
+            bindWidgetPreview(animateSettle = true)
             showToast("Виджет обновлён", Toast.LENGTH_SHORT)
         }
 
@@ -363,7 +380,8 @@ class MainActivity : AppCompatActivity() {
         btnPrev.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             selectedWeekMonday = selectedWeekMonday.minusWeeks(1)
-            onWeekChanged()
+            lastAttemptedWeekMonday = null
+            onWeekChanged(direction = -1)
         }
 
         val btnNext = findViewById<View>(R.id.btn_week_next)
@@ -371,7 +389,8 @@ class MainActivity : AppCompatActivity() {
         btnNext.setOnClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             selectedWeekMonday = selectedWeekMonday.plusWeeks(1)
-            onWeekChanged()
+            lastAttemptedWeekMonday = null
+            onWeekChanged(direction = 1)
         }
 
         val tvWeekRange = findViewById<View>(R.id.tv_week_range)
@@ -381,7 +400,8 @@ class MainActivity : AppCompatActivity() {
             val today = LocalDate.now()
             selectedWeekMonday = MySchoolRepo.defaultTargetMonday(today)
             selectedDay = if (today.dayOfWeek in baseWeekDays) today.dayOfWeek else DayOfWeek.MONDAY
-            onWeekChanged()
+            lastAttemptedWeekMonday = null
+            onWeekChanged(direction = 0)
         }
 
         val btnAdd = findViewById<View>(R.id.btn_add_lesson)
@@ -428,7 +448,7 @@ class MainActivity : AppCompatActivity() {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             if (marksByDate) {
                 marksByDate = false
-                renderMarksSection(loadCacheIfLoggedIn(), animate = true)
+                renderMarksSection(loadCacheIfLoggedIn(), animateSwap = true, animateBar = true, direction = -1)
             }
         }
 
@@ -436,7 +456,7 @@ class MainActivity : AppCompatActivity() {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             if (!marksByDate) {
                 marksByDate = true
-                renderMarksSection(loadCacheIfLoggedIn(), animate = true)
+                renderMarksSection(loadCacheIfLoggedIn(), animateSwap = true, animateBar = false, direction = 1)
             }
         }
 
@@ -444,7 +464,7 @@ class MainActivity : AppCompatActivity() {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             if (showAllHomework) {
                 showAllHomework = false
-                renderHomeworkSection(loadCacheIfLoggedIn(), animate = true)
+                renderHomeworkSection(loadCacheIfLoggedIn(), animateSwap = true, direction = -1)
             }
         }
 
@@ -452,7 +472,7 @@ class MainActivity : AppCompatActivity() {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             if (!showAllHomework) {
                 showAllHomework = true
-                renderHomeworkSection(loadCacheIfLoggedIn(), animate = true)
+                renderHomeworkSection(loadCacheIfLoggedIn(), animateSwap = true, direction = 1)
             }
         }
     }
@@ -477,10 +497,10 @@ class MainActivity : AppCompatActivity() {
         return cachedJsonMemory
     }
 
-    private fun onWeekChanged() {
+    private fun onWeekChanged(direction: Int = 0) {
         expandedLessonKeys.clear()
         val cache = loadCacheIfLoggedIn()
-        renderScheduleSection(cache, animate = true)
+        renderScheduleSection(cache, animateSwap = true, direction = direction)
         if (cache != null && !isSyncing && !MySchoolRepo.hasWeekInCache(cache, selectedWeekMonday)) {
             triggerWeekSync(selectedWeekMonday)
         }
@@ -496,8 +516,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderHeader() {
+        val today = LocalDate.now()
+        findViewById<TextView>(R.id.tv_eyebrow).text =
+            "${ScheduleRepository.fullDayName(today.dayOfWeek).uppercase()} · ${ScheduleRepository.shortDateRu(today).uppercase()}"
+
         val tvTitle = findViewById<TextView>(R.id.tv_app_title)
-        val profile = MySchoolFormatters.parseProfile(store.profile())
+        val profile = if (store.isLoggedIn()) MySchoolFormatters.parseProfile(store.profile()) else null
         tvTitle.text = when {
             profile != null && profile.className.isNotEmpty() -> {
                 val first = profile.name.substringBefore(' ').trim()
@@ -512,7 +536,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderMySchoolCard() {
         val region = store.region()
         val loggedIn = store.isLoggedIn()
-        val profile = MySchoolFormatters.parseProfile(store.profile())
+        val profile = if (loggedIn) MySchoolFormatters.parseProfile(store.profile()) else null
 
         val dot = findViewById<View>(R.id.view_myschool_dot)
         val title = findViewById<TextView>(R.id.tv_myschool_title)
@@ -525,15 +549,18 @@ class MainActivity : AppCompatActivity() {
         regionLabel.text = region.shortTitle
         LucentMotion.setSyncSpin(refreshIcon, isSyncing)
 
+        val dotDrawable = mySchoolDotDrawable ?: GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            mySchoolDotDrawable = this
+            dot.background = this
+        }
         fun setDotColor(colorHex: String) {
-            dot.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor(colorHex))
-            }
+            dotDrawable.setColor(Color.parseColor(colorHex))
         }
 
         if (!loggedIn) {
             setDotColor("#70E6EAF0")
+            LucentMotion.setPulseDot(dot, false)
             title.text = "Моя школа · не подключено"
             sub.text = "Подключите дневник — расписание, замены, оценки и ДЗ подтянутся сами"
             sub.setTextColor(Color.parseColor("#8CE6EAF0"))
@@ -546,7 +573,8 @@ class MainActivity : AppCompatActivity() {
 
         secondaryBtn.visibility = View.VISIBLE
         if (sessionExpiredBanner) {
-            setDotColor("#FFE04E3A")
+            setDotColor("#FFFF6B5B")
+            LucentMotion.setPulseDot(dot, false)
             title.text = "Сессия «Моей школы» истекла"
             sub.text = "Нажмите «Войти снова», чтобы возобновить синхронизацию"
             sub.setTextColor(Color.parseColor("#FFFF8A7A"))
@@ -560,10 +588,11 @@ class MainActivity : AppCompatActivity() {
         setDotColor(
             when {
                 isSyncing -> "#FFFFB340"
-                hasError -> "#FFE04E3A"
+                hasError -> "#FFFF6B5B"
                 else -> "#FF34C759"
             }
         )
+        LucentMotion.setPulseDot(dot, isSyncing)
         title.text = buildString {
             append("Моя школа")
             if (profile != null && profile.name.isNotEmpty()) {
@@ -606,6 +635,7 @@ class MainActivity : AppCompatActivity() {
     private fun renderSectionTabs(cachedJson: JSONObject?) {
         val container = findViewById<LinearLayout>(R.id.section_tabs_container)
         container.removeAllViews()
+        openHwTabView = null
         val dp = resources.displayMetrics.density
 
         val hwList = if (cachedJson != null) {
@@ -630,6 +660,7 @@ class MainActivity : AppCompatActivity() {
             val view = TextView(this).apply {
                 text = label
                 typeface = Typeface.MONOSPACE
+                fontFeatureSettings = "tnum"
                 textSize = 10.5f
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -653,18 +684,22 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { v ->
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     if (selectedTab != tabId) {
+                        val prevTab = selectedTab
                         selectedTab = tabId
                         val freshCache = loadCacheIfLoggedIn()
                         renderSectionTabs(freshCache)
-                        renderActiveSection(freshCache, animate = true)
+                        renderActiveSection(freshCache, animate = true, direction = tabId - prevTab)
                     }
                 }
+            }
+            if (tabId == TAB_HOMEWORK) {
+                openHwTabView = view
             }
             container.addView(view)
         }
     }
 
-    private fun renderActiveSection(cachedJson: JSONObject?, animate: Boolean) {
+    private fun renderActiveSection(cachedJson: JSONObject?, animate: Boolean, direction: Int = 0) {
         val scheduleView = findViewById<View>(R.id.section_schedule)
         val marksView = findViewById<View>(R.id.section_marks)
         val hwView = findViewById<View>(R.id.section_homework)
@@ -675,23 +710,23 @@ class MainActivity : AppCompatActivity() {
 
         when (selectedTab) {
             TAB_SCHEDULE -> {
-                renderScheduleSection(cachedJson, animate = animate)
-                if (animate) LucentMotion.animateSectionReveal(scheduleView)
+                renderScheduleSection(cachedJson, animateSwap = false)
+                if (animate) LucentMotion.animateContentSwap(scheduleView, direction)
             }
 
             TAB_MARKS -> {
-                renderMarksSection(cachedJson, animate = animate)
-                if (animate) LucentMotion.animateSectionReveal(marksView)
+                renderMarksSection(cachedJson, animateSwap = false, animateBar = animate)
+                if (animate) LucentMotion.animateContentSwap(marksView, direction)
             }
 
             TAB_HOMEWORK -> {
-                renderHomeworkSection(cachedJson, animate = animate)
-                if (animate) LucentMotion.animateSectionReveal(hwView)
+                renderHomeworkSection(cachedJson, animateSwap = false)
+                if (animate) LucentMotion.animateContentSwap(hwView, direction)
             }
         }
     }
 
-    private fun renderScheduleSection(cachedJson: JSONObject?, animate: Boolean) {
+    private fun renderScheduleSection(cachedJson: JSONObject?, animateSwap: Boolean, direction: Int = 0) {
         findViewById<TextView>(R.id.tv_week_range).text =
             MySchoolFormatters.weekRangeLabel(selectedWeekMonday)
 
@@ -713,7 +748,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         renderDayTabs(daysToShow)
-        renderLessonsForSelectedDate(cachedJson, animate = animate)
+        renderLessonsForSelectedDate(cachedJson, animateSwap = animateSwap, direction = direction)
     }
 
     private fun renderDayTabs(days: List<DayOfWeek>) {
@@ -729,23 +764,32 @@ class MainActivity : AppCompatActivity() {
             val hasOverride = ScheduleOverridesStore.hasOverride(applicationContext, date)
             val label = buildString {
                 append(ScheduleRepository.shortDayName(day))
-                if (hasOverride) append(" •")
-                else if (isToday) append(" ·")
+                if (hasOverride) append("•")
+                else if (isToday) append("·")
             }
 
             val tab = TextView(this).apply {
                 text = label
                 typeface = Typeface.MONOSPACE
-                textSize = 11.5f
+                textSize = 11f
+                maxLines = 1
                 if (isSelected) setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
-                minHeight = (42 * dp).toInt()
+                minHeight = (44 * dp).toInt()
+                setPadding((2 * dp).toInt(), 0, (2 * dp).toInt(), 0)
                 isClickable = true
                 isFocusable = true
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    this,
+                    8,
+                    11,
+                    1,
+                    TypedValue.COMPLEX_UNIT_SP
+                )
                 setTextColor(
                     when {
                         isSelected -> Color.WHITE
-                        hasOverride -> Color.parseColor("#FFE04E3A")
+                        hasOverride -> Color.parseColor("#FFFF6B5B")
                         isToday -> Color.parseColor("#E6FFFFFF")
                         else -> Color.parseColor("#8CE6EAF0")
                     }
@@ -755,7 +799,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 layoutParams = LinearLayout.LayoutParams(
                     0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.MATCH_PARENT,
                     1f
                 ).apply {
                     if (index > 0) marginStart = (4 * dp).toInt()
@@ -763,9 +807,14 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { view ->
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     if (selectedDay != day) {
+                        val prevDay = selectedDay
                         selectedDay = day
                         expandedLessonKeys.clear()
-                        renderScheduleSection(loadCacheIfLoggedIn(), animate = true)
+                        renderScheduleSection(
+                            loadCacheIfLoggedIn(),
+                            animateSwap = true,
+                            direction = day.value - prevDay.value
+                        )
                     }
                 }
             }
@@ -773,7 +822,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderLessonsForSelectedDate(cachedJson: JSONObject?, animate: Boolean) {
+    private fun renderLessonsForSelectedDate(
+        cachedJson: JSONObject?,
+        animateSwap: Boolean,
+        direction: Int = 0
+    ) {
+        activeLongPressRunnable?.let { uiHandler.removeCallbacks(it) }
+        activeLongPressRunnable = null
+
         val targetDate = selectedDate()
         val resolved = MySchoolRepo.resolveDaySchedule(applicationContext, targetDate, cachedJson)
         val isOverridden = resolved.source == LessonSource.MANUAL_OVERRIDE
@@ -783,7 +839,7 @@ class MainActivity : AppCompatActivity() {
         when (resolved.source) {
             LessonSource.MANUAL_OVERRIDE -> {
                 statusView.text = "$dateText · замена"
-                statusView.setTextColor(Color.parseColor("#FFE04E3A"))
+                statusView.setTextColor(Color.parseColor("#FFFF6B5B"))
             }
 
             LessonSource.MY_SCHOOL -> {
@@ -808,7 +864,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.btn_reset_day).visibility = if (isOverridden) View.VISIBLE else View.GONE
 
         val container = findViewById<LinearLayout>(R.id.lessons_container)
-        TransitionManager.endTransitions(container)
+        cancelContainerAnimations(container)
         container.clipChildren = false
         container.clipToPadding = false
         container.removeAllViews()
@@ -829,6 +885,7 @@ class MainActivity : AppCompatActivity() {
                 dp
             )
             container.addView(emptyCard)
+            if (animateSwap) LucentMotion.animateContentSwap(container, direction)
             return
         }
 
@@ -846,7 +903,6 @@ class MainActivity : AppCompatActivity() {
                 isOverridden = isOverridden,
                 editIndex = editIndex,
                 expandKey = expandKey,
-                lessonsContainer = container,
                 dp = dp
             )
             container.addView(handle.root)
@@ -858,7 +914,6 @@ class MainActivity : AppCompatActivity() {
         if (draggableCards.size >= 2) {
             attachLessonDragReorder(
                 scrollView = findViewById(R.id.main),
-                lessonsContainer = container,
                 cards = draggableCards,
                 activeLessons = activeLessons,
                 targetDate = targetDate,
@@ -868,8 +923,8 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        if (animate) {
-            LucentMotion.animateListEntrance(container)
+        if (animateSwap) {
+            LucentMotion.animateContentSwap(container, direction)
         }
     }
 
@@ -886,7 +941,6 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("ClickableViewAccessibility")
     private fun attachLessonDragReorder(
         scrollView: ScrollView,
-        lessonsContainer: LinearLayout,
         cards: List<LessonCardHandle>,
         activeLessons: List<Lesson>,
         targetDate: LocalDate,
@@ -898,7 +952,7 @@ class MainActivity : AppCompatActivity() {
         val longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong().coerceIn(280L, 420L)
         val timeSlots = activeLessons.map { it.start to it.end }
         val baseLessonNum = activeLessons.firstOrNull()?.number?.coerceAtLeast(1) ?: 1
-        val cardGapPx = (9 * dp).toInt()
+        val cardGapPx = (10 * dp).toInt()
         val edgeZonePx = 72f * dp
         val edgeStepPx = (10 * dp).toInt().coerceAtLeast(4)
 
@@ -929,10 +983,10 @@ class MainActivity : AppCompatActivity() {
                 val handle = cards[origIdx]
                 val (slotStart, slotEnd) = timeSlots[pos]
                 handle.tagView.text = "Урок ${baseLessonNum + pos}"
-                handle.timeView.text = "${slotStart.format(ScheduleRepository.timeFmt)}–${slotEnd.format(ScheduleRepository.timeFmt)}"
+                handle.timeView.text = "${slotStart.format(ScheduleRepository.timeFmt)}\n${slotEnd.format(ScheduleRepository.timeFmt)}"
                 handle.tagView.setTextColor(
                     if (origIdx == dragOrigIndex || isOverridden) {
-                        Color.parseColor("#FFE04E3A")
+                        Color.parseColor("#FFFF6B5B")
                     } else {
                         Color.parseColor("#8CE6EAF0")
                     }
@@ -940,7 +994,11 @@ class MainActivity : AppCompatActivity() {
                 if (origIdx != dragOrigIndex) {
                     val targetTy = (computeTargetTop(pos) - slotTops[origIdx]).toFloat()
                     if (animateOthers && LucentMotion.isMotionEnabled) {
-                        handle.root.animate().translationY(targetTy).setDuration(140L).start()
+                        handle.root.animate()
+                            .translationY(targetTy)
+                            .setDuration(140L)
+                            .setInterpolator(LucentMotion.EASE_OUT_UI)
+                            .start()
                     } else {
                         handle.root.translationY = targetTy
                     }
@@ -996,7 +1054,11 @@ class MainActivity : AppCompatActivity() {
                     handle.tagView.setTextColor(handle.originalTagColor)
                     handle.timeView.text = handle.originalTimeText
                     if (LucentMotion.isMotionEnabled) {
-                        handle.root.animate().translationY(0f).setDuration(150L).start()
+                        handle.root.animate()
+                            .translationY(0f)
+                            .setDuration(150L)
+                            .setInterpolator(LucentMotion.EASE_OUT_UI)
+                            .start()
                     } else {
                         handle.root.translationY = 0f
                     }
@@ -1015,9 +1077,8 @@ class MainActivity : AppCompatActivity() {
                         view.isPressed = true
 
                         val runnable = Runnable {
-                            if (isFinishing || isDestroyed) return@Runnable
+                            if (isFinishing || isDestroyed || !view.isAttachedToWindow) return@Runnable
                             activeLongPressRunnable = null
-                            TransitionManager.endTransitions(lessonsContainer)
                             dragging = true
                             dragOrigIndex = origIdx
                             dragCurrentSlot = origIdx
@@ -1038,6 +1099,7 @@ class MainActivity : AppCompatActivity() {
                                     .scaleY(1.025f)
                                     .alpha(0.96f)
                                     .setDuration(120L)
+                                    .setInterpolator(LucentMotion.EASE_OUT_UI)
                                     .start()
                             }
                             updateVisualSlots(animateOthers = false)
@@ -1144,7 +1206,6 @@ class MainActivity : AppCompatActivity() {
         isOverridden: Boolean,
         editIndex: Int?,
         expandKey: String,
-        lessonsContainer: LinearLayout,
         dp: Float
     ): LessonCardHandle {
         val lesson = item.lesson
@@ -1155,7 +1216,6 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             isClickable = true
             isFocusable = true
-            alpha = if (item.cancelled) 0.50f else 1f
             setBackgroundResource(
                 if (isExpanded) R.drawable.bg_lucent_card_expanded else R.drawable.bg_lucent_subcard_ripple
             )
@@ -1164,7 +1224,7 @@ class MainActivity : AppCompatActivity() {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = (9 * dp).toInt()
+                bottomMargin = (10 * dp).toInt()
             }
         }
 
@@ -1177,8 +1237,9 @@ class MainActivity : AppCompatActivity() {
 
         val timeCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            minimumWidth = (56 * dp).toInt()
             layoutParams = LinearLayout.LayoutParams(
-                (86 * dp).toInt(),
+                LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
         }
@@ -1189,24 +1250,27 @@ class MainActivity : AppCompatActivity() {
             else -> lesson.tag
         }
         val tagColor = when {
-            item.cancelled || isOverridden || item.replaced -> Color.parseColor("#FFE04E3A")
+            item.cancelled || isOverridden || item.replaced -> Color.parseColor("#FFFF6B5B")
             else -> Color.parseColor("#8CE6EAF0")
         }
         val tagView = TextView(this).apply {
             text = tagText
             typeface = Typeface.MONOSPACE
             textSize = 9.5f
+            maxLines = 1
             setTextColor(tagColor)
         }
 
-        val timeText = "${lesson.start.format(ScheduleRepository.timeFmt)}–${lesson.end.format(ScheduleRepository.timeFmt)}"
+        val timeText = "${lesson.start.format(ScheduleRepository.timeFmt)}\n${lesson.end.format(ScheduleRepository.timeFmt)}"
         val timeView = TextView(this).apply {
             text = timeText
             typeface = Typeface.MONOSPACE
             fontFeatureSettings = "tnum"
             textSize = 11.5f
-            setTextColor(Color.WHITE)
-            setPadding(0, (2 * dp).toInt(), 0, 0)
+            maxLines = 2
+            setLineSpacing(0f, 1.08f)
+            setTextColor(if (item.cancelled) Color.parseColor("#8CE6EAF0") else Color.WHITE)
+            setPadding(0, (3 * dp).toInt(), 0, 0)
         }
         timeCol.addView(tagView)
         timeCol.addView(timeView)
@@ -1226,7 +1290,7 @@ class MainActivity : AppCompatActivity() {
         val titleView = TextView(this).apply {
             text = lesson.title
             textSize = 15f
-            setTextColor(Color.WHITE)
+            setTextColor(if (item.cancelled) Color.parseColor("#8CE6EAF0") else Color.WHITE)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             if (item.cancelled) {
                 paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
@@ -1266,7 +1330,7 @@ class MainActivity : AppCompatActivity() {
                 textSize = 9.5f
                 maxLines = 1
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(Color.parseColor("#FFE04E3A"))
+                setTextColor(Color.parseColor("#FFFF6B5B"))
                 background = GradientDrawable().apply {
                     cornerRadius = 999f * dp
                     setColor(Color.parseColor("#24E04E3A"))
@@ -1302,7 +1366,7 @@ class MainActivity : AppCompatActivity() {
         val chevron = ImageView(this).apply {
             setImageResource(R.drawable.ic_chevron_down)
             setColorFilter(
-                if (isExpanded) Color.parseColor("#FFE04E3A")
+                if (isExpanded) Color.parseColor("#FFFF6B5B")
                 else if (hasHomework) Color.parseColor("#B3FFFFFF")
                 else Color.parseColor("#59FFFFFF")
             )
@@ -1328,8 +1392,8 @@ class MainActivity : AppCompatActivity() {
                 setBackgroundResource(R.drawable.bg_lucent_icon_btn_ripple)
                 isClickable = true
                 isFocusable = true
-                setPadding((11 * dp).toInt(), (11 * dp).toInt(), (11 * dp).toInt(), (11 * dp).toInt())
-                layoutParams = LinearLayout.LayoutParams((42 * dp).toInt(), (42 * dp).toInt())
+                setPadding((12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt())
                 setOnClickListener { v ->
                     v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     showLessonEditorSheet(targetDate, editIndex = editIndex)
@@ -1364,7 +1428,7 @@ class MainActivity : AppCompatActivity() {
         }
         hwHeader.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_book_open)
-            setColorFilter(if (hasHomework) Color.parseColor("#FFE04E3A") else Color.parseColor("#70E6EAF0"))
+            setColorFilter(if (hasHomework) Color.parseColor("#FFFF6B5B") else Color.parseColor("#8CE6EAF0"))
             layoutParams = LinearLayout.LayoutParams((14 * dp).toInt(), (14 * dp).toInt()).apply {
                 marginEnd = (6 * dp).toInt()
             }
@@ -1374,7 +1438,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Typeface.MONOSPACE
             textSize = 9.5f
             letterSpacing = 0.09f
-            setTextColor(if (hasHomework) Color.parseColor("#FFE04E3A") else Color.parseColor("#70E6EAF0"))
+            setTextColor(if (hasHomework) Color.parseColor("#FFFF6B5B") else Color.parseColor("#8CE6EAF0"))
         })
         drawer.addView(hwHeader)
 
@@ -1386,7 +1450,7 @@ class MainActivity : AppCompatActivity() {
             setLineSpacing(0f, 1.32f)
             setTextColor(
                 if (item.homework.isNotBlank()) Color.parseColor("#E6F2F5FA")
-                else Color.parseColor("#78E6EAF0")
+                else Color.parseColor("#8CE6EAF0")
             )
             setPadding(0, (6 * dp).toInt(), 0, 0)
         })
@@ -1407,7 +1471,7 @@ class MainActivity : AppCompatActivity() {
                 text = "Преподаватель · ${item.teacher}"
                 typeface = Typeface.MONOSPACE
                 textSize = 10.5f
-                setTextColor(Color.parseColor("#78E6EAF0"))
+                setTextColor(Color.parseColor("#8CE6EAF0"))
                 setPadding(0, (9 * dp).toInt(), 0, 0)
             })
         }
@@ -1423,17 +1487,15 @@ class MainActivity : AppCompatActivity() {
             } else {
                 expandedLessonKeys.remove(expandKey)
             }
-            LucentMotion.beginDrawerTransition(lessonsContainer)
-            drawer.visibility = if (isExpanded) View.VISIBLE else View.GONE
             card.setBackgroundResource(
                 if (isExpanded) R.drawable.bg_lucent_card_expanded else R.drawable.bg_lucent_subcard_ripple
             )
             chevron.setColorFilter(
-                if (isExpanded) Color.parseColor("#FFE04E3A")
+                if (isExpanded) Color.parseColor("#FFFF6B5B")
                 else if (hasHomework) Color.parseColor("#B3FFFFFF")
                 else Color.parseColor("#59FFFFFF")
             )
-            LucentMotion.animateChevron(chevron, isExpanded, animate = true)
+            LucentMotion.animateLessonDrawer(drawer, chevron, isExpanded)
         }
 
         return LessonCardHandle(
@@ -1451,11 +1513,11 @@ class MainActivity : AppCompatActivity() {
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = (40 * dp).toInt()
+            minimumHeight = (44 * dp).toInt()
             isClickable = true
             isFocusable = true
             setBackgroundResource(R.drawable.bg_lucent_pill_ripple)
-            setPadding((10 * dp).toInt(), (7 * dp).toInt(), (12 * dp).toInt(), (7 * dp).toInt())
+            setPadding((10 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1486,7 +1548,12 @@ class MainActivity : AppCompatActivity() {
         return pill
     }
 
-    private fun renderMarksSection(cachedJson: JSONObject?, animate: Boolean) {
+    private fun renderMarksSection(
+        cachedJson: JSONObject?,
+        animateSwap: Boolean,
+        animateBar: Boolean = false,
+        direction: Int = 0
+    ) {
         val btnSubj = findViewById<TextView>(R.id.btn_marks_mode_subjects)
         val btnDates = findViewById<TextView>(R.id.btn_marks_mode_dates)
         btnSubj.setBackgroundResource(
@@ -1517,6 +1584,7 @@ class MainActivity : AppCompatActivity() {
                     dp
                 )
             )
+            if (animateSwap) LucentMotion.animateContentSwap(container, direction)
             return
         }
 
@@ -1527,7 +1595,7 @@ class MainActivity : AppCompatActivity() {
         summaryView.text = if (periodLabel.isNotEmpty()) periodLabel else "Оценки"
 
         // Сводная карточка среднего балла с визуальным распределением оценок
-        container.addView(buildMarksHeroCard(subjects, overallGpa, overallGpaVal, dp))
+        container.addView(buildMarksHeroCard(subjects, overallGpa, overallGpaVal, dp, animateBar))
 
         if (!marksByDate) {
             subjects.forEach { subj ->
@@ -1540,6 +1608,7 @@ class MainActivity : AppCompatActivity() {
 
             if (allEntries.isEmpty()) {
                 container.addView(buildEmptyPromptCard("Оценок с датами пока нет.", dp))
+                if (animateSwap) LucentMotion.animateContentSwap(container, direction)
                 return
             }
 
@@ -1562,8 +1631,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (animate) {
-            LucentMotion.animateListEntrance(container)
+        if (animateSwap) {
+            LucentMotion.animateContentSwap(container, direction)
         }
     }
 
@@ -1571,7 +1640,8 @@ class MainActivity : AppCompatActivity() {
         subjects: List<SubjectMarks>,
         overallGpa: String,
         overallGpaVal: Double,
-        dp: Float
+        dp: Float,
+        animateBar: Boolean
     ): View {
         val currentMarks = subjects.flatMap { it.marks.ifEmpty { it.allMarks } }
         var c5 = 0
@@ -1669,6 +1739,9 @@ class MainActivity : AppCompatActivity() {
                 })
             }
             card.addView(bar)
+            if (animateBar) {
+                LucentMotion.animateBarSweep(bar)
+            }
 
             val legendScroll = HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
@@ -1681,7 +1754,7 @@ class MainActivity : AppCompatActivity() {
                 Triple("5", c5, "#FF34C759"),
                 Triple("4", c4, "#FF4DA3FF"),
                 Triple("3", c3, "#FFFFB340"),
-                Triple("2", c2, "#FFE04E3A")
+                Triple("2", c2, "#FFFF6B5B")
             ).filter { it.second > 0 }.forEachIndexed { idx, (grade, count, hex) ->
                 legend.addView(TextView(this).apply {
                     text = "$grade×$count"
@@ -1705,7 +1778,7 @@ class MainActivity : AppCompatActivity() {
         card.addView(TextView(this).apply {
             text = "Тап по предмету — оценки и калькулятор"
             textSize = 11f
-            setTextColor(Color.parseColor("#73E6EAF0"))
+            setTextColor(Color.parseColor("#8CE6EAF0"))
             setPadding(0, (8 * dp).toInt(), 0, 0)
         })
 
@@ -1874,7 +1947,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderHomeworkSection(cachedJson: JSONObject?, animate: Boolean) {
+    private fun renderHomeworkSection(
+        cachedJson: JSONObject?,
+        animateSwap: Boolean,
+        direction: Int = 0
+    ) {
         val btnActive = findViewById<TextView>(R.id.btn_hw_filter_active)
         val btnAll = findViewById<TextView>(R.id.btn_hw_filter_all)
         btnActive.setBackgroundResource(
@@ -1896,9 +1973,11 @@ class MainActivity : AppCompatActivity() {
             store.getHomeworkDoneOverrides(),
             today
         )
-        val openCount = allHw.count { !it.done }
-        findViewById<TextView>(R.id.tv_hw_summary).text =
-            if (allHw.isEmpty()) "Домашние задания" else "Осталось: $openCount из ${allHw.size}"
+        var openCount = allHw.count { !it.done }
+        val totalCount = allHw.size
+        val summaryView = findViewById<TextView>(R.id.tv_hw_summary)
+        summaryView.text =
+            if (totalCount == 0) "Домашние задания" else "Осталось: $openCount из $totalCount"
 
         if (allHw.isEmpty()) {
             container.addView(
@@ -1911,6 +1990,7 @@ class MainActivity : AppCompatActivity() {
                     dp
                 )
             )
+            if (animateSwap) LucentMotion.animateContentSwap(container, direction)
             return
         }
 
@@ -1927,6 +2007,7 @@ class MainActivity : AppCompatActivity() {
             container.addView(
                 buildEmptyPromptCard("Все актуальные задания выполнены! Нажмите «ВСЕ», чтобы посмотреть прошлые.", dp)
             )
+            if (animateSwap) LucentMotion.animateContentSwap(container, direction)
             return
         }
 
@@ -1939,7 +2020,7 @@ class MainActivity : AppCompatActivity() {
                 letterSpacing = 0.05f
                 setTextColor(
                     if (parsed != null && (parsed == today || parsed == today.plusDays(1))) {
-                        Color.parseColor("#FFE04E3A")
+                        Color.parseColor("#FFFF6B5B")
                     } else {
                         Color.parseColor("#8CE6EAF0")
                     }
@@ -1948,50 +2029,67 @@ class MainActivity : AppCompatActivity() {
             }
             container.addView(header)
             items.forEach { hw ->
-                container.addView(buildHomeworkCard(hw, dp))
+                container.addView(buildHomeworkCard(hw, dp) { nowDone ->
+                    openCount = (openCount + if (nowDone) -1 else 1).coerceIn(0, totalCount)
+                    summaryView.text = "Осталось: $openCount из $totalCount"
+                    openHwTabView?.text = if (openCount > 0) "ДЗ · $openCount" else "ДЗ"
+                })
             }
         }
 
-        if (animate) {
-            LucentMotion.animateListEntrance(container)
+        if (animateSwap) {
+            LucentMotion.animateContentSwap(container, direction)
         }
     }
 
-    private fun buildHomeworkCard(hw: HomeworkItem, dp: Float): View {
+    private fun buildHomeworkCard(
+        hw: HomeworkItem,
+        dp: Float,
+        onToggled: (nowDone: Boolean) -> Unit
+    ): View {
         val hwKey = MySchoolFormatters.homeworkKey(hw.id, hw.subject, hw.due, hw.text)
         val minTouchPx = (44 * dp).toInt()
+        val iconPadPx = (11 * dp).toInt()
+        var isDone = hw.done
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
             setBackgroundResource(R.drawable.bg_lucent_subcard)
             setPadding((10 * dp).toInt(), (11 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
-            alpha = if (hw.done) 0.56f else 1f
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = (9 * dp).toInt()
+                bottomMargin = (10 * dp).toInt()
             }
         }
 
-        val checkBtn = ImageView(this).apply {
-            setImageResource(if (hw.done) R.drawable.ic_check_circle else R.drawable.ic_circle_outline)
-            setColorFilter(if (hw.done) Color.parseColor("#FF34C759") else Color.parseColor("#8CE6EAF0"))
+        val iconUnchecked = ImageView(this).apply {
+            setImageResource(R.drawable.ic_circle_outline)
+            setColorFilter(Color.parseColor("#8CE6EAF0"))
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            contentDescription = if (hw.done) "Отметить невыполненным" else "Отметить выполненным"
+            alpha = if (isDone) 0f else 1f
+            setPadding(iconPadPx, iconPadPx, iconPadPx, iconPadPx)
+            layoutParams = FrameLayout.LayoutParams(minTouchPx, minTouchPx)
+        }
+        val iconChecked = ImageView(this).apply {
+            setImageResource(R.drawable.ic_check_circle)
+            setColorFilter(Color.parseColor("#FF34C759"))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            alpha = if (isDone) 1f else 0f
+            setPadding(iconPadPx, iconPadPx, iconPadPx, iconPadPx)
+            layoutParams = FrameLayout.LayoutParams(minTouchPx, minTouchPx)
+        }
+
+        val checkBtn = FrameLayout(this).apply {
+            contentDescription = if (isDone) "Отметить невыполненным" else "Отметить выполненным"
             setBackgroundResource(R.drawable.bg_lucent_icon_btn_ripple)
             isClickable = true
             isFocusable = true
-            setPadding((11 * dp).toInt(), (11 * dp).toInt(), (11 * dp).toInt(), (11 * dp).toInt())
             layoutParams = LinearLayout.LayoutParams(minTouchPx, minTouchPx)
-            setOnClickListener { view ->
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                store.setHomeworkDone(hwKey, !hw.done)
-                val cache = loadCacheIfLoggedIn()
-                renderSectionTabs(cache)
-                renderHomeworkSection(cache, animate = false)
-            }
+            addView(iconUnchecked)
+            addView(iconChecked)
         }
         LucentMotion.attachPressScale(checkBtn)
 
@@ -2003,22 +2101,49 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        col.addView(TextView(this).apply {
+        val subjectView = TextView(this).apply {
             text = hw.subject
             textSize = 14.5f
-            setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            if (hw.done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-        })
-
-        col.addView(TextView(this).apply {
+        }
+        val bodyView = TextView(this).apply {
             text = hw.text.ifBlank { "Без описания" }
             textSize = 13f
             setLineSpacing(0f, 1.3f)
-            setTextColor(Color.parseColor("#CCE6EAF0"))
             setPadding(0, (4 * dp).toInt(), 0, 0)
-            if (hw.done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-        })
+        }
+
+        fun applyDoneTextStyle(done: Boolean) {
+            subjectView.setTextColor(if (done) Color.parseColor("#8CE6EAF0") else Color.WHITE)
+            bodyView.setTextColor(if (done) Color.parseColor("#8CE6EAF0") else Color.parseColor("#CCE6EAF0"))
+            subjectView.paintFlags = if (done) {
+                subjectView.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            } else {
+                subjectView.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            }
+            bodyView.paintFlags = if (done) {
+                bodyView.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+            } else {
+                bodyView.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            }
+            checkBtn.contentDescription = if (done) "Отметить невыполненным" else "Отметить выполненным"
+        }
+        applyDoneTextStyle(isDone)
+
+        checkBtn.setOnClickListener { view ->
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            isDone = !isDone
+            store.setHomeworkDone(hwKey, isDone)
+            LucentMotion.animateIconCrossFade(
+                outIcon = if (isDone) iconUnchecked else iconChecked,
+                inIcon = if (isDone) iconChecked else iconUnchecked
+            )
+            applyDoneTextStyle(isDone)
+            onToggled(isDone)
+        }
+
+        col.addView(subjectView)
+        col.addView(bodyView)
 
         if (hw.links.isNotEmpty()) {
             val linksCol = LinearLayout(this).apply {
@@ -2086,6 +2211,9 @@ class MainActivity : AppCompatActivity() {
                 isSyncing = false
                 invalidateMemoryCache()
                 handleSyncResult(result, userInitiated)
+                if (!result.sessionExpired && !result.offline) {
+                    maybeAutoSyncPendingWeek()
+                }
             }
         }
     }
@@ -2093,6 +2221,7 @@ class MainActivity : AppCompatActivity() {
     private fun triggerWeekSync(weekMonday: LocalDate) {
         if (isSyncing) return
         isSyncing = true
+        lastAttemptedWeekMonday = weekMonday
         renderMySchoolCard()
 
         syncExecutor.execute {
@@ -2108,7 +2237,20 @@ class MainActivity : AppCompatActivity() {
                 }
                 ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
                 renderAll(animateContent = false)
+                if (!result.sessionExpired && result.error == null) {
+                    maybeAutoSyncPendingWeek()
+                }
             }
+        }
+    }
+
+    private fun maybeAutoSyncPendingWeek() {
+        if (isSyncing || !store.isLoggedIn() || sessionExpiredBanner) return
+        val cache = loadCacheIfLoggedIn() ?: return
+        if (!MySchoolRepo.hasWeekInCache(cache, selectedWeekMonday) &&
+            lastAttemptedWeekMonday != selectedWeekMonday
+        ) {
+            triggerWeekSync(selectedWeekMonday)
         }
     }
 
@@ -2259,6 +2401,7 @@ class MainActivity : AppCompatActivity() {
             banner.visibility = View.GONE
             return
         }
+        val wasVisible = banner.visibility == View.VISIBLE
         val titleView = findViewById<TextView>(R.id.tv_update_banner_title)
         val sizeStr = AppUpdater.formatBytes(release.apkSizeBytes)
         titleView.text = if (sizeStr.isNotEmpty()) {
@@ -2267,6 +2410,9 @@ class MainActivity : AppCompatActivity() {
             release.title.ifBlank { release.tagName }
         }
         banner.visibility = View.VISIBLE
+        if (!wasVisible) {
+            LucentMotion.animateBannerReveal(banner)
+        }
     }
 
     private fun checkForAppUpdates(userInitiated: Boolean) {
@@ -2380,7 +2526,7 @@ class MainActivity : AppCompatActivity() {
         val rows = LucentSheets.buildWidgetStyleRows(WidgetThemePrefs.getMode(applicationContext)) { mode ->
             WidgetThemePrefs.setMode(applicationContext, mode)
             ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
-            bindWidgetPreview()
+            bindWidgetPreview(animateSettle = true)
         }
         LucentSheets.showActionList(
             context = this,
@@ -2533,12 +2679,15 @@ class MainActivity : AppCompatActivity() {
     private fun onScheduleEdited(toastMessage: String) {
         ScheduleWidgetProvider.refreshAllWidgets(applicationContext)
         val cache = loadCacheIfLoggedIn()
-        renderScheduleSection(cache, animate = false)
+        renderScheduleSection(cache, animateSwap = false)
         bindWidgetPreview(cache)
         showToast(toastMessage, Toast.LENGTH_SHORT)
     }
 
-    private fun bindWidgetPreview(cachedJson: JSONObject? = null): WidgetUiState {
+    private fun bindWidgetPreview(
+        cachedJson: JSONObject? = null,
+        animateSettle: Boolean = false
+    ): WidgetUiState {
         val effectiveCache = cachedJson ?: loadCacheIfLoggedIn()
         val state = if (effectiveCache != null) {
             MySchoolRepo.getCurrentWidgetState(applicationContext, cachedJson = effectiveCache)
@@ -2566,6 +2715,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(palette.primaryText)
         }
 
+        val ringView = host.findViewById<ImageView>(R.id.iv_ring)
         if (state.ringProgress != lastRingProgress ||
             state.isActive != lastRingActive ||
             palette.activeAccent != lastRingAccent ||
@@ -2575,7 +2725,7 @@ class MainActivity : AppCompatActivity() {
             lastRingActive = state.isActive
             lastRingAccent = palette.activeAccent
             lastRingDark = palette.isDarkSurface
-            host.findViewById<ImageView>(R.id.iv_ring).setImageBitmap(
+            ringView.setImageBitmap(
                 RingBitmapRenderer.render(state.ringProgress, state.isActive, palette)
             )
         }
@@ -2586,7 +2736,7 @@ class MainActivity : AppCompatActivity() {
         chrono.visibility = View.GONE
         chrono.base = SystemClock.elapsedRealtime()
         tvRing.visibility = View.VISIBLE
-        tvRing.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (state.ringText.contains('\n')) 10.5f else 14f)
+        tvRing.setTextSize(TypedValue.COMPLEX_UNIT_DIP, if (state.ringText.contains('\n')) 10.5f else 14f)
         tvRing.text = state.ringText
         tvRing.setTextColor(palette.primaryText)
 
@@ -2597,6 +2747,9 @@ class MainActivity : AppCompatActivity() {
         host.findViewById<TextView>(R.id.tv_next_summary).apply {
             text = state.nextSummary
             setTextColor(palette.nextSummaryText)
+        }
+        if (animateSettle) {
+            LucentMotion.animateWidgetPreviewSettle(host, ringView)
         }
         return state
     }
@@ -2648,7 +2801,7 @@ class MainActivity : AppCompatActivity() {
         5 -> Color.parseColor("#FF34C759")
         4 -> Color.parseColor("#FF4DA3FF")
         3 -> Color.parseColor("#FFFFB340")
-        2, 1 -> Color.parseColor("#FFE04E3A")
+        2, 1 -> Color.parseColor("#FFFF6B5B")
         else -> Color.parseColor("#CCFFFFFF")
     }
 
@@ -2656,7 +2809,7 @@ class MainActivity : AppCompatActivity() {
         avg >= 4.5 -> Color.parseColor("#FF34C759")
         avg >= 3.5 -> Color.parseColor("#FF4DA3FF")
         avg >= 2.5 -> Color.parseColor("#FFFFB340")
-        avg > 0.0 -> Color.parseColor("#FFE04E3A")
+        avg > 0.0 -> Color.parseColor("#FFFF6B5B")
         else -> Color.parseColor("#8CE6EAF0")
     }
 

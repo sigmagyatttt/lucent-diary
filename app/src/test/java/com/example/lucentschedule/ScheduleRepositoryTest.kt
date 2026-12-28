@@ -522,4 +522,30 @@ class ScheduleRepositoryTest {
         assertEquals("2д", weekend.ringText)
         assertFalse(weekend.needsMinuteTicks)
     }
+
+    @Test
+    fun normalizeLessons_preserveLessonNumbers_usesMinNumberWhenLaterLessonMovedEarlier() {
+        val lessons = listOf(
+            Lesson(2, "Алгебра", "302", LocalTime.of(14, 35), LocalTime.of(15, 15)),
+            Lesson(3, "Физика", "218", LocalTime.of(15, 25), LocalTime.of(16, 5)),
+            // Урок 8 перенесли на более раннее время 13:45 — база должна остаться 2, а не прыгнуть на 8
+            Lesson(8, "История", "313", LocalTime.of(13, 45), LocalTime.of(14, 25))
+        )
+        val normalized = ScheduleOverridesStore.normalizeLessons(lessons, preserveLessonNumbers = true)
+        assertEquals(listOf("История", "Алгебра", "Физика"), normalized.map { it.title })
+        assertEquals(listOf(2, 3, 4), normalized.map { it.number })
+    }
+
+    @Test
+    fun gradeCalculator_returnsNullWhenNeededMarksExceedCap() {
+        // При очень большом объёме двоек достичь 4.9999 пятёрками потребует > 999 оценок
+        val impossible = GradeCalculator.marksNeededToReach(
+            currentSum = 2000.0,
+            currentWeight = 1000,
+            threshold = 4.999,
+            addGrade = 5,
+            addWeight = 1
+        )
+        assertNull(impossible)
+    }
 }

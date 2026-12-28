@@ -487,21 +487,6 @@ object ScheduleRepository {
         DayOfWeek.SUNDAY -> "Воскресенье"
     }
 
-    fun shortDateRu(date: LocalDate): String {
-        val month = when (date.monthValue) {
-            1 -> "янв"
-            2 -> "фев"
-            3 -> "мар"
-            4 -> "апр"
-            5 -> "мая"
-            6 -> "июн"
-            7 -> "июл"
-            8 -> "авг"
-            9 -> "сен"
-            10 -> "окт"
-            11 -> "ноя"
-            else -> "дек"
-        }
-        return "${date.dayOfMonth} $month"
-    }
+    fun shortDateRu(date: LocalDate): String =
+        com.example.lucentschedule.myschool.MySchoolFormatters.shortDate(date)
 }

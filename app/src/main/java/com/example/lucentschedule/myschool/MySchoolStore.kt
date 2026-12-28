@@ -42,9 +42,21 @@ class MySchoolStore(context: Context) {
 
     fun isLoggedIn(): Boolean = !token().isNullOrEmpty()
 
-    fun saveSession(token: String, refreshToken: String?, profileIdHint: String?) {
+    fun sessionEpoch(): Long = prefs.getLong(KEY_SESSION_EPOCH, 0L)
+
+    fun saveSession(
+        token: String,
+        refreshToken: String?,
+        profileIdHint: String?,
+        expectedEpoch: Long? = null,
+        isNewLogin: Boolean = false
+    ) = synchronized(FILE_LOCK) {
+        if (expectedEpoch != null && sessionEpoch() != expectedEpoch) return
         val editor = prefs.edit()
             .putString(KEY_TOKEN, encrypt(token))
+        if (isNewLogin) {
+            editor.putLong(KEY_SESSION_EPOCH, sessionEpoch() + 1L)
+        }
         if (refreshToken != null) {
             editor.putString(KEY_REFRESH, encrypt(refreshToken))
         }
@@ -59,7 +71,8 @@ class MySchoolStore(context: Context) {
         return runCatching { JSONObject(raw) }.getOrNull()
     }
 
-    fun saveProfile(profile: JSONObject) {
+    fun saveProfile(profile: JSONObject, expectedEpoch: Long? = null) = synchronized(FILE_LOCK) {
+        if (expectedEpoch != null && sessionEpoch() != expectedEpoch) return
         prefs.edit().putString(KEY_PROFILE, profile.toString()).apply()
     }
 
@@ -72,7 +85,8 @@ class MySchoolStore(context: Context) {
         }.getOrDefault(JSONObject())
     }
 
-    fun saveCache(cache: JSONObject) = synchronized(FILE_LOCK) {
+    fun saveCache(cache: JSONObject, expectedEpoch: Long? = null) = synchronized(FILE_LOCK) {
+        if (expectedEpoch != null && sessionEpoch() != expectedEpoch) return
         writeAtomic(File(appContext.filesDir, CACHE_FILE), cache.toString())
     }
 
@@ -133,6 +147,7 @@ class MySchoolStore(context: Context) {
 
     fun logout() = synchronized(FILE_LOCK) {
         prefs.edit()
+            .putLong(KEY_SESSION_EPOCH, sessionEpoch() + 1L)
             .remove(KEY_TOKEN)
             .remove(KEY_REFRESH)
             .remove(KEY_PROFILE)
@@ -210,6 +225,7 @@ class MySchoolStore(context: Context) {
         private const val KEY_LAST_TRY = "auto_last_try"
         private const val KEY_NOTIF_ASKED = "notif_asked"
         private const val KEY_HW_DONE = "hw_done_overrides"
+        private const val KEY_SESSION_EPOCH = "session_epoch"
 
         private const val CACHE_FILE = "myschool_cache.json"
         private const val DEBUG_FILE = "myschool_debug.txt"

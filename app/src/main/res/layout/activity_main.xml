@@ -32,6 +32,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -40,8 +41,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="monospace"
-                    android:letterSpacing="0.14"
-                    android:text="NOTHING OS 5.0 // LUCENT"
+                    android:letterSpacing="0.12"
+                    android:maxLines="1"
+                    android:text="LUCENT // ДНЕВНИК"
                     android:textColor="#8CE6EAF0"
                     android:textSize="10sp" />
 
@@ -63,7 +65,7 @@
                 android:id="@+id/btn_menu"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:background="@drawable/bg_lucent_subcard_ripple"
+                android:background="@drawable/bg_lucent_icon_btn_ripple"
                 android:clickable="true"
                 android:contentDescription="Настройки и диагностика"
                 android:focusable="true"
@@ -101,7 +103,7 @@
                     android:fontFamily="monospace"
                     android:letterSpacing="0.09"
                     android:text="ДОСТУПНО ОБНОВЛЕНИЕ"
-                    android:textColor="#FFE04E3A"
+                    android:textColor="#FFFF6B5B"
                     android:textSize="9.5sp"
                     android:textStyle="bold" />
 
@@ -158,7 +160,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -223,14 +225,13 @@
             android:id="@+id/section_tabs_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="18dp"
             android:background="@drawable/bg_lucent_tray"
             android:orientation="horizontal"
             android:padding="5dp" />
 
         <!-- Карточка синхронизации с «Моей школой» -->
         <LinearLayout
-            android:id="@+id/myschool_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -254,10 +255,11 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="9dp"
+                    android:layout_marginEnd="8dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:text="Моя школа · не подключено"
                     android:textColor="#FFFFFFFF"
                     android:textSize="14.5sp" />
@@ -270,15 +272,19 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="36dp"
+                    android:minHeight="44dp"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="11dp">
+                    android:paddingStart="12dp"
+                    android:paddingEnd="9dp">
 
                     <TextView
                         android:id="@+id/tv_region_label"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
                         android:fontFamily="monospace"
+                        android:maxLines="1"
+                        android:maxWidth="136dp"
                         android:text="Госуслуги (РФ)"
                         android:textColor="#D9FFFFFF"
                         android:textSize="10sp" />
@@ -372,27 +378,29 @@
             android:id="@+id/section_schedule"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="18dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:orientation="vertical">
 
-            <!-- Переключатель недели -->
+            <!-- Переключатель недели (единый лоток) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_lucent_tray"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:padding="5dp">
 
                 <ImageView
                     android:id="@+id/btn_week_prev"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="@drawable/bg_lucent_subcard_ripple"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_lucent_segment_active"
                     android:clickable="true"
                     android:contentDescription="Предыдущая неделя"
                     android:focusable="true"
-                    android:padding="13dp"
+                    android:padding="12dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_chevron_left"
                     app:tint="#E6FFFFFF" />
@@ -400,10 +408,10 @@
                 <TextView
                     android:id="@+id/tv_week_range"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginHorizontal="8dp"
+                    android:layout_height="44dp"
+                    android:layout_marginHorizontal="6dp"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_lucent_subcard_ripple"
+                    android:background="@drawable/bg_lucent_segment_idle"
                     android:clickable="true"
                     android:ellipsize="end"
                     android:focusable="true"
@@ -419,13 +427,13 @@
 
                 <ImageView
                     android:id="@+id/btn_week_next"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:background="@drawable/bg_lucent_subcard_ripple"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_lucent_segment_active"
                     android:clickable="true"
                     android:contentDescription="Следующая неделя"
                     android:focusable="true"
-                    android:padding="13dp"
+                    android:padding="12dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_chevron_right"
                     app:tint="#E6FFFFFF" />
@@ -487,7 +495,7 @@
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:minHeight="42dp"
+                            android:minHeight="44dp"
                             android:orientation="horizontal"
                             android:paddingStart="11dp"
                             android:paddingEnd="13dp">
@@ -556,7 +564,7 @@
                             android:fontFamily="monospace"
                             android:gravity="center"
                             android:maxLines="1"
-                            android:minHeight="42dp"
+                            android:minHeight="44dp"
                             android:paddingHorizontal="12dp"
                             android:text="СБРОС"
                             android:textColor="#FFFF6B5B"
@@ -583,69 +591,70 @@
             android:id="@+id/section_marks"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="18dp"
             android:orientation="vertical"
             android:visibility="gone">
 
             <LinearLayout
-                android:id="@+id/marks_header_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
                 <TextView
                     android:id="@+id/tv_marks_summary"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
                     android:text="Оценки"
                     android:textColor="#E6FFFFFF"
-                    android:textSize="14.5sp" />
+                    android:textSize="15sp" />
 
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="9dp"
                     android:background="@drawable/bg_lucent_tray"
                     android:orientation="horizontal"
-                    android:padding="4dp">
+                    android:padding="5dp">
 
                     <TextView
                         android:id="@+id/btn_marks_mode_subjects"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_lucent_segment_active"
                         android:clickable="true"
+                        android:ellipsize="end"
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:maxLines="1"
-                        android:minHeight="38dp"
-                        android:paddingHorizontal="11dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="10dp"
                         android:text="ПРЕДМЕТЫ"
                         android:textColor="#FFFFFFFF"
-                        android:textSize="10sp" />
+                        android:textSize="10.5sp" />
 
                     <TextView
                         android:id="@+id/btn_marks_mode_dates"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_lucent_segment_idle"
                         android:clickable="true"
+                        android:ellipsize="end"
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:maxLines="1"
-                        android:minHeight="38dp"
-                        android:paddingHorizontal="11dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="10dp"
                         android:text="ПО ДАТАМ"
                         android:textColor="#8CE6EAF0"
-                        android:textSize="10sp" />
+                        android:textSize="10.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -662,70 +671,71 @@
             android:id="@+id/section_homework"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="18dp"
             android:orientation="vertical"
             android:visibility="gone">
 
             <LinearLayout
-                android:id="@+id/hw_header_row"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="vertical">
 
                 <TextView
                     android:id="@+id/tv_hw_summary"
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-medium"
                     android:fontFeatureSettings="tnum"
                     android:maxLines="1"
                     android:text="Домашние задания"
                     android:textColor="#E6FFFFFF"
-                    android:textSize="14.5sp" />
+                    android:textSize="15sp" />
 
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="9dp"
                     android:background="@drawable/bg_lucent_tray"
                     android:orientation="horizontal"
-                    android:padding="4dp">
+                    android:padding="5dp">
 
                     <TextView
                         android:id="@+id/btn_hw_filter_active"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_lucent_segment_active"
                         android:clickable="true"
+                        android:ellipsize="end"
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:maxLines="1"
-                        android:minHeight="38dp"
-                        android:paddingHorizontal="11dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="10dp"
                         android:text="АКТУАЛЬНЫЕ"
                         android:textColor="#FFFFFFFF"
-                        android:textSize="10sp" />
+                        android:textSize="10.5sp" />
 
                     <TextView
                         android:id="@+id/btn_hw_filter_all"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
+                        android:layout_weight="1"
                         android:background="@drawable/bg_lucent_segment_idle"
                         android:clickable="true"
+                        android:ellipsize="end"
                         android:focusable="true"
                         android:fontFamily="monospace"
                         android:gravity="center"
                         android:maxLines="1"
-                        android:minHeight="38dp"
-                        android:paddingHorizontal="11dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="10dp"
                         android:text="ВСЕ"
                         android:textColor="#8CE6EAF0"
-                        android:textSize="10sp" />
+                        android:textSize="10.5sp" />
                 </LinearLayout>
             </LinearLayout>
 

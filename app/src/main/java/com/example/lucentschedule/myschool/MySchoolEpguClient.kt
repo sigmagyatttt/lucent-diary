@@ -6,7 +6,6 @@ import android.util.Base64
 import com.example.lucentschedule.ScheduleRepository
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -26,6 +25,7 @@ class MySchoolEpguClient(
     private val region: MySchoolRegion
 ) : MySchoolSource {
 
+    private val sessionEpoch: Long = store.sessionEpoch()
     private var ses: JSONObject = runCatching {
         JSONObject(store.token().orEmpty())
     }.getOrDefault(JSONObject())
@@ -127,7 +127,7 @@ class MySchoolEpguClient(
             .put("school", "")
             .put("periods", periods)
 
-        store.saveProfile(out)
+        store.saveProfile(out, expectedEpoch = sessionEpoch)
         return out
     }
 
@@ -148,7 +148,12 @@ class MySchoolEpguClient(
         val studentId = profile.optString("epguStudentId")
         val regionCode = profile.optString("regionCode").ifEmpty { resolvedRegionCode }
         val items = weekIntervals(from, to).map { "student_homeworks_materials" to it }
-        val dm = datamart(studentId, items, regionCode = regionCode)
+        val dm = datamart(
+            studentId,
+            items,
+            requiredTypes = setOf("student_homeworks_materials"),
+            regionCode = regionCode
+        )
         val raw = dm["student_homeworks_materials"] ?: JSONArray()
         val out = JSONArray()
         for (i in 0 until raw.length()) {
@@ -174,7 +179,12 @@ class MySchoolEpguClient(
         }
         items.add("student_pmarks" to schoolYear.toString())
         items.add("student_ymarks" to schoolYear.toString())
-        val dm = datamart(studentId, items, regionCode = regionCode)
+        val dm = datamart(
+            studentId,
+            items,
+            requiredTypes = setOf("student_marks"),
+            regionCode = regionCode
+        )
         return parseMarks(profile, dm, today)
     }
 
@@ -322,7 +332,7 @@ class MySchoolEpguClient(
             }
         }
         if (changed) {
-            store.saveSession(ses.toString(), null, null)
+            store.saveSession(ses.toString(), null, null, expectedEpoch = sessionEpoch)
         }
         return resp
     }
@@ -353,7 +363,7 @@ class MySchoolEpguClient(
                 if (newAcc.isNotEmpty()) {
                     ses.put("acc", newAcc)
                 }
-                store.saveSession(ses.toString(), null, null)
+                store.saveSession(ses.toString(), null, null, expectedEpoch = sessionEpoch)
                 return true
             }
         } catch (_: Exception) {
@@ -390,7 +400,7 @@ class MySchoolEpguClient(
             )
             val tokObj = MySchoolHttp.asObject(MySchoolHttp.parseJson(resp.body))
             saveTokens(ses, tokObj, rt)
-            store.saveSession(ses.toString(), null, null)
+            store.saveSession(ses.toString(), null, null, expectedEpoch = sessionEpoch)
             true
         } catch (_: Exception) {
             false
@@ -639,20 +649,7 @@ class MySchoolEpguClient(
                 }
                 val code = conn.responseCode
                 val stream = if (code >= 400) conn.errorStream else conn.inputStream
-                val respBody = if (stream != null) {
-                    stream.use { input ->
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            out.write(buf, 0, read)
-                        }
-                        out.toString("UTF-8")
-                    }
-                } else {
-                    ""
-                }
+                val respBody = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
 
                 val cookies = LinkedHashMap<String, String>()
                 conn.headerFields?.forEach { (k, values) ->
@@ -776,11 +773,29 @@ class MySchoolEpguClient(
             var bestCount = -1
             var bestDays = -1L
 
+            var mostRecentEnded: JSONObject? = null
+            var mostRecentEndDate: LocalDate? = null
+            var earliestUpcoming: JSONObject? = null
+            var earliestStartDate: LocalDate? = null
+
             for (i in 0 until periods.length()) {
                 val p = periods.optJSONObject(i) ?: continue
                 val start = MySchoolFormatters.parseDate(MySchoolFormatters.str(p, "start")) ?: continue
                 val end = MySchoolFormatters.parseDate(MySchoolFormatters.str(p, "end")) ?: continue
-                if (today.isBefore(start) || today.isAfter(end)) continue
+                if (end.isBefore(today)) {
+                    if (mostRecentEndDate == null || end.isAfter(mostRecentEndDate)) {
+                        mostRecentEndDate = end
+                        mostRecentEnded = p
+                    }
+                    continue
+                }
+                if (start.isAfter(today)) {
+                    if (earliestStartDate == null || start.isBefore(earliestStartDate)) {
+                        earliestStartDate = start
+                        earliestUpcoming = p
+                    }
+                    continue
+                }
 
                 val pid = MySchoolFormatters.str(p, "id")
                 var count = 0
@@ -804,7 +819,7 @@ class MySchoolEpguClient(
                     bestDays = days
                 }
             }
-            return best ?: periods.optJSONObject(periods.length() - 1)
+            return best ?: mostRecentEnded ?: earliestUpcoming ?: periods.optJSONObject(periods.length() - 1)
         }
 
         internal fun parseSchedule(

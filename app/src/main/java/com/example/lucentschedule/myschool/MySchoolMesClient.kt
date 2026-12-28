@@ -3,7 +3,6 @@ package com.example.lucentschedule.myschool
 import com.example.lucentschedule.ScheduleRepository
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
@@ -19,6 +18,7 @@ class MySchoolMesClient(
     private val region: MySchoolRegion
 ) : MySchoolSource {
 
+    private val sessionEpoch: Long = store.sessionEpoch()
     private var token: String = store.token().orEmpty()
 
     override fun profile(): JSONObject {
@@ -117,7 +117,7 @@ class MySchoolMesClient(
             .put("className", MySchoolFormatters.str(childObj, "class_name"))
             .put("school", schoolName)
 
-        store.saveProfile(out)
+        store.saveProfile(out, expectedEpoch = sessionEpoch)
         return out
     }
 
@@ -204,6 +204,11 @@ class MySchoolMesClient(
                 if (updated.containsKey("Auth-Token")) {
                     updated["Auth-Token"] = token
                 }
+                updated["Cookie"]?.let { rawCookie ->
+                    if (rawCookie.contains("auth_token=")) {
+                        updated["Cookie"] = rawCookie.replace(Regex("auth_token=[^;]*"), "auth_token=$token")
+                    }
+                }
                 rawHttp("GET", url, updated, null)
             } else {
                 throw e
@@ -227,7 +232,7 @@ class MySchoolMesClient(
             if (newTok.split('.').size != 3) return false
             token = newTok
             val newRt = pickRefresh(parsed) ?: rt
-            store.saveSession(newTok, newRt, null)
+            store.saveSession(newTok, newRt, null, expectedEpoch = sessionEpoch)
             true
         } catch (_: Exception) {
             false
@@ -343,20 +348,7 @@ class MySchoolMesClient(
                 }
                 val code = conn.responseCode
                 val stream = if (code >= 400) conn.errorStream else conn.inputStream
-                val respBody = if (stream != null) {
-                    stream.use { input ->
-                        val out = ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            out.write(buf, 0, read)
-                        }
-                        out.toString("UTF-8")
-                    }
-                } else {
-                    ""
-                }
+                val respBody = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
                 MySchoolHttp.log(method, url, code, respBody)
                 if (code !in 200..299) {
                     throw MySchoolHttpError(code, respBody)
@@ -522,13 +514,27 @@ class MySchoolMesClient(
                 val allMarks = JSONArray()
                 val seenAllMarkIds = HashSet<String>()
                 var activePeriod: JSONObject? = null
+                var mostRecentEnded: JSONObject? = null
+                var mostRecentEndDate: LocalDate? = null
+                var earliestUpcoming: JSONObject? = null
+                var earliestStartDate: LocalDate? = null
                 if (periods != null) {
                     for (j in 0 until periods.length()) {
                         val p = periods.optJSONObject(j) ?: continue
                         val start = MySchoolFormatters.parseDate(MySchoolFormatters.str(p, "start"))
                         val end = MySchoolFormatters.parseDate(MySchoolFormatters.str(p, "end"))
-                        if (start != null && end != null && !today.isBefore(start) && !today.isAfter(end)) {
-                            activePeriod = p
+                        if (start != null && end != null) {
+                            when {
+                                !today.isBefore(start) && !today.isAfter(end) -> activePeriod = p
+                                end.isBefore(today) -> if (mostRecentEndDate == null || end.isAfter(mostRecentEndDate)) {
+                                    mostRecentEndDate = end
+                                    mostRecentEnded = p
+                                }
+                                start.isAfter(today) -> if (earliestStartDate == null || start.isBefore(earliestStartDate)) {
+                                    earliestStartDate = start
+                                    earliestUpcoming = p
+                                }
+                            }
                         }
                         val pTitle = MySchoolFormatters.str(p, "title")
                         val pMarks = p.optJSONArray("marks")
@@ -542,7 +548,7 @@ class MySchoolMesClient(
                         }
                     }
                     if (activePeriod == null && periods.length() > 0) {
-                        activePeriod = periods.optJSONObject(periods.length() - 1)
+                        activePeriod = mostRecentEnded ?: earliestUpcoming ?: periods.optJSONObject(periods.length() - 1)
                     }
                 }
 

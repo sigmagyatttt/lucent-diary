@@ -96,27 +96,31 @@ object MySchoolAutoSync {
             if (!store.isLoggedIn()) {
                 return SyncResult(error = "Войдите в «Мою школу»")
             }
+            val epoch = store.sessionEpoch()
             store.setLastSyncTryMillis(System.currentTimeMillis())
 
             val monday = targetWeekMonday ?: MySchoolRepo.defaultTargetMonday()
             val result = MySchoolRepo.refresh(appContext, monday, onScheduleReady)
+            if (store.sessionEpoch() != epoch) {
+                return SyncResult()
+            }
             if (result.sessionExpired || result.offline) {
                 return result
             }
 
             val cache = store.cache()
             val marksArr = cache.optJSONArray("marks")
-            val newAlerts = if (marksArr != null) {
-                detectAndPersistNewMarks(store, marksArr)
+            val newAlerts = if (marksArr != null && store.sessionEpoch() == epoch) {
+                detectAndPersistNewMarks(store, marksArr, epoch)
             } else {
                 emptyList()
             }
 
-            if (newAlerts.isNotEmpty()) {
+            if (newAlerts.isNotEmpty() && store.sessionEpoch() == epoch) {
                 postMarkNotifications(appContext, newAlerts)
             }
 
-            if (result.error == null) {
+            if (result.error == null && store.sessionEpoch() == epoch) {
                 store.setLastSyncOkMillis(System.currentTimeMillis())
             }
 
@@ -128,7 +132,8 @@ object MySchoolAutoSync {
 
     private fun detectAndPersistNewMarks(
         store: MySchoolStore,
-        marksArr: JSONArray
+        marksArr: JSONArray,
+        expectedEpoch: Long
     ): List<NewMarkAlert> {
         val seenFile = store.seenMarksFile()
         val hadBaseline = seenFile.exists()
@@ -148,7 +153,11 @@ object MySchoolAutoSync {
             emptyMap()
         }
 
-        val (newCounts, newAlerts) = computeNewMarks(marksArr, prevCounts, emitAlerts = hadBaseline)
+        val (newCounts, rawAlerts) = computeNewMarks(marksArr, prevCounts, emitAlerts = hadBaseline)
+        if (newCounts.isEmpty() && prevCounts.isNotEmpty()) {
+            return emptyList()
+        }
+        if (store.sessionEpoch() != expectedEpoch) return emptyList()
 
         val seenJson = JSONObject()
         newCounts.forEach { (k, v) -> seenJson.put(k, v) }
@@ -156,7 +165,13 @@ object MySchoolAutoSync {
             .put("seen", seenJson)
             .put("updatedAt", System.currentTimeMillis())
         MySchoolStore.writeAtomic(seenFile, payload.toString())
-        return newAlerts
+
+        // Не шлём двойной пуш, если новая оценка продублирована сразу в двух ФГОС-алиасах
+        val seenAlertKey = HashSet<String>()
+        return rawAlerts.filter { a ->
+            val subjKey = MySchoolFormatters.subjectMergeKey(a.subject).ifEmpty { a.subject }
+            seenAlertKey.add("$subjKey|${a.date.take(10)}|${a.value}|${a.weight}")
+        }
     }
 
     internal fun markFingerprint(subject: String, mark: JSONObject): String =
@@ -221,7 +236,9 @@ object MySchoolAutoSync {
             ?: return
 
         val launchIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_MARKS)
         }
         val pi = PendingIntent.getActivity(

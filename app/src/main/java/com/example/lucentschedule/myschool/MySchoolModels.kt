@@ -42,7 +42,6 @@ data class SubjectMarks(
     val period: String,
     val periodMark: String,
     val yearMark: String,
-    val dynamic: String,
     val marks: List<MarkEntry>,
     val allMarks: List<MarkEntry>
 )
@@ -59,20 +58,12 @@ data class HomeworkItem(
     val due: String,
     val assigned: String,
     val done: Boolean,
-    val lessonId: String = "",
     val links: List<MaterialLink> = emptyList()
 )
 
 data class StudentProfile(
     val name: String,
-    val className: String,
-    val school: String,
-    val isEpgu: Boolean,
-    val epguStudentId: String = "",
-    val studentId: Long = 0L,
-    val profileId: Long = 0L,
-    val personGuid: String = "",
-    val year: Int = 0
+    val className: String
 )
 
 data class SyncResult(
@@ -80,9 +71,7 @@ data class SyncResult(
     val offline: Boolean = false,
     val sessionExpired: Boolean = false,
     val newMarksCount: Int = 0
-) {
-    val isOk: Boolean get() = error == null && !offline && !sessionExpired
-}
+)
 
 object MySchoolFormatters {
 
@@ -288,7 +277,6 @@ object MySchoolFormatters {
                     period = byRichness.firstNotNullOfOrNull { it.period.takeIf { p -> p.isNotEmpty() } }.orEmpty(),
                     periodMark = byRichness.firstNotNullOfOrNull { it.periodMark.takeIf { p -> p.isNotEmpty() } }.orEmpty(),
                     yearMark = byRichness.firstNotNullOfOrNull { it.yearMark.takeIf { y -> y.isNotEmpty() } }.orEmpty(),
-                    dynamic = byRichness.firstNotNullOfOrNull { it.dynamic.takeIf { d -> d.isNotEmpty() } }.orEmpty(),
                     marks = mergedMarks,
                     allMarks = mergedAllMarks
                 )
@@ -453,25 +441,10 @@ object MySchoolFormatters {
         if (obj == null) return null
         val name = str(obj, "name")
         val className = str(obj, "className")
-        val school = str(obj, "school")
-        val epgu = obj.optBoolean("epgu", false)
         val epguId = str(obj, "epguStudentId")
         val studentId = obj.optLong("studentId", 0L)
-        val profileId = obj.optLong("profileId", 0L)
-        val personGuid = str(obj, "personGuid")
-        val year = obj.optInt("year", 0)
         if (name.isEmpty() && epguId.isEmpty() && studentId == 0L) return null
-        return StudentProfile(
-            name = name,
-            className = className,
-            school = school,
-            isEpgu = epgu,
-            epguStudentId = epguId,
-            studentId = studentId,
-            profileId = profileId,
-            personGuid = personGuid,
-            year = year
-        )
+        return StudentProfile(name = name, className = className)
     }
 
     fun parseLessonsArray(arr: JSONArray?): List<SyncedLesson> {
@@ -525,7 +498,6 @@ object MySchoolFormatters {
                     period = str(o, "period"),
                     periodMark = str(o, "periodMark"),
                     yearMark = str(o, "yearMark"),
-                    dynamic = str(o, "dynamic"),
                     marks = periodMarks,
                     allMarks = allMarks
                 )
@@ -594,7 +566,6 @@ object MySchoolFormatters {
                     due = due,
                     assigned = assigned,
                     done = done,
-                    lessonId = str(o, "lessonId"),
                     links = links
                 )
             )

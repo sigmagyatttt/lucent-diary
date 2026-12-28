@@ -783,4 +783,57 @@ class MySchoolSyncTest {
         assertEquals("A1", cleaned.getJSONObject(0).getString("marks_id"))
         assertEquals("B1", cleaned.getJSONObject(1).getString("marks_id"))
     }
+
+    @Test
+    fun schoolBreakPeriodSelection_picksMostRecentEndedQuarterInsteadOfFutureQ4() {
+        val winterBreak = LocalDate.of(2027, 1, 4)
+
+        val epguPeriods = JSONArray()
+            .put(JSONObject().put("id", "Q1").put("title", "1 четверть").put("start", "2026-09-01").put("end", "2026-10-25"))
+            .put(JSONObject().put("id", "Q2").put("title", "2 четверть").put("start", "2026-11-05").put("end", "2026-12-29"))
+            .put(JSONObject().put("id", "Q3").put("title", "3 четверть").put("start", "2027-01-11").put("end", "2027-03-20"))
+            .put(JSONObject().put("id", "Q4").put("title", "4 четверть").put("start", "2027-04-01").put("end", "2027-05-25"))
+
+        val epguPicked = MySchoolEpguClient.currentPeriod(epguPeriods, JSONArray(), "S1", winterBreak)
+        assertEquals("Q2", epguPicked?.optString("id"))
+
+        val mesPayload = JSONArray().put(
+            JSONObject()
+                .put("subject_name", "Алгебра")
+                .put("average", "4.50")
+                .put(
+                    "periods",
+                    JSONArray()
+                        .put(JSONObject().put("title", "1 четверть").put("start", "2026-09-01").put("end", "2026-10-25").put("marks", JSONArray()))
+                        .put(JSONObject().put("title", "2 четверть").put("start", "2026-11-05").put("end", "2026-12-29").put("value", "5").put("marks", JSONArray()))
+                        .put(JSONObject().put("title", "4 четверть").put("start", "2027-04-01").put("end", "2027-05-25").put("marks", JSONArray()))
+                )
+        )
+        val mesParsed = MySchoolMesClient.parseSubjectMarksPayload(mesPayload, winterBreak)
+        assertEquals("2 четверть", mesParsed.getJSONObject(0).getString("period"))
+        assertEquals("5", mesParsed.getJSONObject(0).getString("periodMark"))
+    }
+
+    @Test
+    fun attachHomeworkToLessons_doesNotCrossMatchFirstAndSecondForeignLanguages() {
+        val targetDate = LocalDate.of(2026, 12, 8)
+        val lessons = listOf(
+            DisplayLesson(Lesson(1, "Иностранный язык", "110", LocalTime.of(14, 0), LocalTime.of(14, 40))),
+            DisplayLesson(Lesson(2, "Второй иностранный язык", "112", LocalTime.of(14, 50), LocalTime.of(15, 30)))
+        )
+        val homework = listOf(
+            HomeworkItem(
+                id = 10L,
+                subject = "Второй иностранный язык",
+                text = "Немецкий: стр. 12",
+                due = "2026-12-08",
+                assigned = "2026-12-07",
+                done = false
+            )
+        )
+
+        val enriched = MySchoolRepo.attachHomeworkToLessons(targetDate, lessons, homework)
+        assertEquals("", enriched[0].homework)
+        assertEquals("Немецкий: стр. 12", enriched[1].homework)
+    }
 }

@@ -197,8 +197,8 @@ object ScheduleWidgetCoordinator {
             views.setChronometer(R.id.chrono_ring_value, SystemClock.elapsedRealtime(), null, false)
             views.setViewVisibility(R.id.chrono_ring_value, View.GONE)
             views.setViewVisibility(R.id.tv_ring_value, View.VISIBLE)
-            val ringSizeSp = if (state.ringText.contains('\n')) 10.5f else 14f
-            views.setTextViewTextSize(R.id.tv_ring_value, TypedValue.COMPLEX_UNIT_SP, ringSizeSp)
+            val ringSizeDp = if (state.ringText.contains('\n')) 10.5f else 14f
+            views.setTextViewTextSize(R.id.tv_ring_value, TypedValue.COMPLEX_UNIT_DIP, ringSizeDp)
             views.setTextViewText(R.id.tv_ring_value, state.ringText)
         }
 

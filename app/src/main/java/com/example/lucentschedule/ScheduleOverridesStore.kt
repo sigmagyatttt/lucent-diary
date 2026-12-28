@@ -66,7 +66,7 @@ object ScheduleOverridesStore {
     ): List<Lesson> {
         val sorted = lessons.sortedBy { it.start }
         val baseNum = if (preserveLessonNumbers) {
-            sorted.firstOrNull()?.number?.coerceAtLeast(1) ?: 1
+            sorted.minOfOrNull { it.number }?.coerceAtLeast(1) ?: 1
         } else {
             1
         }

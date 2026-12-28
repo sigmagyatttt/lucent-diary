@@ -35,7 +35,7 @@
             android:ellipsize="end"
             android:fontFamily="sans-serif"
             android:maxLines="1"
-            android:maxWidth="104dp"
+            android:maxWidth="78dp"
             android:text="каб. 209 · "
             android:textColor="@color/lucent_widget_text_secondary"
             android:textSize="11sp" />
@@ -65,6 +65,10 @@
             android:id="@+id/tv_subject"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="18.5dp"
+            android:autoSizeMinTextSize="11dp"
+            android:autoSizeStepGranularity="1dp"
+            android:autoSizeTextType="uniform"
             android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
             android:letterSpacing="-0.02"
@@ -72,7 +76,7 @@
             android:maxLines="2"
             android:text="Физкультура"
             android:textColor="@color/lucent_widget_text_primary"
-            android:textSize="18.5sp" />
+            android:textSize="18.5dp" />
     </LinearLayout>
 
     <!-- Нижний блок: круговой индикатор слева + "Далее:" справа -->
@@ -105,7 +109,7 @@
                 android:maxLines="2"
                 android:text="12"
                 android:textColor="@color/lucent_widget_text_primary"
-                android:textSize="14sp" />
+                android:textSize="14dp" />
 
             <Chronometer
                 android:id="@+id/chrono_ring_value"
@@ -116,7 +120,7 @@
                 android:gravity="center"
                 android:maxLines="1"
                 android:textColor="@color/lucent_widget_text_primary"
-                android:textSize="11sp"
+                android:textSize="11dp"
                 android:visibility="gone" />
         </FrameLayout>
 

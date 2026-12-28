@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Double-Bezel корпус (outer 28dp / 6dp inset -> inner 22dp концентрический радиус) -->
+<!-- Double-Bezel корпус (outer 32dp / 6dp inset -> inner 26dp, совпадает с widget_corner_radius) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="28dp" />
+            <corners android:radius="32dp" />
             <solid android:color="#0CFFFFFF" />
             <stroke
                 android:width="0.9dp"
-                android:color="#1FFFFFFF" />
+                android:color="#20FFFFFF" />
         </shape>
     </item>
     <item
@@ -16,12 +16,12 @@
         android:right="6dp"
         android:top="6dp">
         <shape android:shape="rectangle">
-            <corners android:radius="22dp" />
+            <corners android:radius="26dp" />
             <gradient
                 android:angle="315"
-                android:centerColor="#10141D"
-                android:endColor="#080A0F"
-                android:startColor="#1E1418"
+                android:centerColor="#101216"
+                android:endColor="#08090C"
+                android:startColor="#1A1C21"
                 android:type="linear" />
         </shape>
     </item>
@@ -31,29 +31,13 @@
         android:right="6dp"
         android:top="6dp">
         <shape android:shape="rectangle">
-            <corners android:radius="22dp" />
+            <corners android:radius="26dp" />
             <gradient
-                android:centerX="0.22"
-                android:centerY="0.24"
-                android:endColor="#00E04E3A"
-                android:gradientRadius="250dp"
-                android:startColor="#55E04E3A"
-                android:type="radial" />
-        </shape>
-    </item>
-    <item
-        android:bottom="6dp"
-        android:left="6dp"
-        android:right="6dp"
-        android:top="6dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="22dp" />
-            <gradient
-                android:centerX="0.82"
-                android:centerY="0.76"
-                android:endColor="#003E587A"
-                android:gradientRadius="210dp"
-                android:startColor="#444DA3FF"
+                android:centerX="0.50"
+                android:centerY="0.18"
+                android:endColor="#00FFFFFF"
+                android:gradientRadius="240dp"
+                android:startColor="#16FFFFFF"
                 android:type="radial" />
         </shape>
     </item>

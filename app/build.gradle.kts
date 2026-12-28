@@ -26,8 +26,8 @@ android {
         applicationId = "com.example.lucentschedule"
         minSdk = 26
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.0.0-rc10"
+        versionCode = 12
+        versionName = "1.0.0-rc11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -501,12 +501,21 @@ class ScheduleRepositoryTest {
         assertEquals("2ч", exactTwoHours.ringText)
         assertTrue(exactTwoHours.needsMinuteTicks)
 
-        // После уроков: вторник 21:00 -> среда 13:45 (16ч 45м)
+        // 4ч 59м (< 5ч) -> с минутами; 5ч 05м (>= 5ч) -> только часы и почасовой тик
+        val underFive = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 3, 9, 1))
+        assertEquals("4ч\n59м", underFive.ringText)
+        assertTrue(underFive.needsMinuteTicks)
+
+        val overFive = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 3, 8, 55))
+        assertEquals("5ч", overFive.ringText)
+        assertFalse(overFive.needsMinuteTicks)
+
+        // После уроков: вторник 21:00 -> среда 13:45 (16ч 45м >= 5ч) -> только часы
         val evening = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 1, 21, 0))
         assertEquals("Уроки всё", evening.mainTitle)
-        assertEquals("16ч\n45м", evening.ringText)
+        assertEquals("16ч", evening.ringText)
         assertFalse(evening.isActive)
-        assertTrue(evening.needsMinuteTicks)
+        assertFalse(evening.needsMinuteTicks)
 
         // Выходные (>= 48ч): «2д» и почасовое обновление для экономии заряда
         val weekend = ScheduleRepository.getCurrentState(LocalDateTime.of(2026, 12, 5, 14, 0))

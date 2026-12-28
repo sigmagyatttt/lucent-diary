@@ -372,7 +372,8 @@ object ScheduleRepository {
                 nextSummary = formatLessonSummary(nextToday),
                 isActive = true,
                 secondsRemaining = secondsMode,
-                remainingMillis = millisMode
+                remainingMillis = millisMode,
+                needsMinuteTicks = !isBeforeSchool || minutesLeft < 5L * 60L
             )
         }
 
@@ -403,7 +404,7 @@ object ScheduleRepository {
                 nextSummary = formatLessonSummary(firstLesson),
                 isActive = false,
                 secondsRemaining = null,
-                needsMinuteTicks = hours < 48
+                needsMinuteTicks = totalMinutes < 5L * 60L
             )
         }
 
@@ -426,7 +427,7 @@ object ScheduleRepository {
         val mins = safe % 60L
         return when {
             hours <= 0L -> "${mins}м"
-            mins == 0L -> "${hours}ч"
+            hours >= 5L || mins == 0L -> "${hours}ч"
             else -> "${hours}ч\n${mins}м"
         }
     }

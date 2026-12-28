@@ -540,11 +540,11 @@ class ScheduleRepositoryTest {
     fun gradeCalculator_returnsNullWhenNeededMarksExceedCap() {
         // При очень большом объёме двоек достичь 4.9999 пятёрками потребует > 999 оценок
         val impossible = GradeCalculator.marksNeededToReach(
-            currentSum = 2000.0,
-            currentWeight = 1000,
-            threshold = 4.999,
-            addGrade = 5,
-            addWeight = 1
+            currentWeightedSum = 2000.0,
+            currentTotalWeight = 1000,
+            targetAvg = 4.999,
+            gradeValue = 5,
+            markWeight = 1
         )
         assertNull(impossible)
     }
